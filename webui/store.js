@@ -268,7 +268,11 @@ export const store = createStore(plugin, {
     if (!keep || !data.remotes.some(r => r.name === this.remote))
       this.remote = (data.remotes.find(r => r.name === data.primary_remote) || data.remotes[0])?.name || "";
     if (!keep || !data.refs?.includes(this.base)) this.base = data.default_base || "";
-    if (this.diff?.scope === "work") this.openDiff(this.diff.file, this.diff.list, "work");
+    if (this.diff?.scope === "work") {
+      const { path, open } = this.diff, list = this.files(data.changes), file = list.find(f => f.path === path);
+      this.diff = null;
+      if (file) { this.openDiff(file, list, "work"); list.forEach(f => open[f.path] && this.expand(f.path, true)); }
+    }
     if (!data.repository) return;
     this.compare();
     if (this.access()) this.run("review");
@@ -298,23 +302,40 @@ export const store = createStore(plugin, {
     try { this.commitFiles[sha] = (await call("commit", this.project, { sha })).changes; }
     catch (e) { this.expanded = ""; error(e); }
   },
-  async openDiff(file, list, scope, sha = "") {
-    const request = { scope, path: file.path, base: scope === "base" ? this.base : "", sha };
-    const key = JSON.stringify([this.project, request]);
-    this.diff = { ...request, key, file, list, rows: null, limit: 1500, binary: false, truncated: false, error: "" };
+  // One diff view per file list: the chosen file opens, its siblings stay collapsed until asked for.
+  openDiff(file, list, scope, sha = "") {
+    const base = scope === "base" ? this.base : "";
+    const key = JSON.stringify([this.project, scope, base, sha]);
+    if (this.diff?.key !== key) this.diff = { key, scope, base, sha, list, path: "", open: {}, files: {}, jump: 0 };
+    else this.diff.list = list;
+    this.diff.path = file.path;
+    this.diff.jump++;
+    this.expand(file.path, true);
+  },
+  async expand(path, open = !this.diff.open[path]) {
+    const diff = this.diff;
+    diff.open[path] = open;
+    if (!open || diff.files[path]) return;
+    diff.files[path] = { rows: null, limit: 1500, binary: false, truncated: false, error: "" };
+    const entry = diff.files[path];
     try {
-      const data = await call("diff", this.project, request);
-      if (this.diff?.key === key) Object.assign(this.diff, { rows: parse(data.patch), binary: data.binary, truncated: data.truncated });
-    } catch (e) { if (this.diff?.key === key) this.diff.error = e.message; }
+      const data = await call("diff", this.project, { scope: diff.scope, path, base: diff.base, sha: diff.sha });
+      Object.assign(entry, { rows: parse(data.patch), binary: data.binary, truncated: data.truncated });
+    } catch (e) { entry.error = e.message; }
   },
   step(offset) {
-    const { list, file, scope, sha } = this.diff;
-    const next = list[list.findIndex(f => f.path === file.path) + offset];
+    const { list, path, scope, sha } = this.diff;
+    const next = list[list.findIndex(f => f.path === path) + offset];
     if (next) this.openDiff(next, list, scope, sha);
   },
   position() {
-    const { list, file } = this.diff;
-    return list.findIndex(f => f.path === file.path) + 1 + " of " + list.length;
+    const { list, path } = this.diff;
+    return list.findIndex(f => f.path === path) + 1 + " of " + list.length;
+  },
+  diffTitle() {
+    const { scope, sha, base } = this.diff;
+    if (scope === "commit") return this.commits?.find(c => c.sha === sha)?.subject || sha.slice(0, 7);
+    return scope === "base" ? "Changes since " + base.replace(/^refs\/(heads|remotes)\//, "") : "Working changes";
   },
   signIn() {
     return this.run(this.selected()?.can_link ? "authorize" : "device");

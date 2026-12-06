@@ -8,9 +8,9 @@ Your project's Git work, right beside the chat. See what changed, read every dif
 
 The **GitHub** button below the composer opens a panel in the canvas. It follows the current chat's project, and the menu beside the repository name switches to any other project with a GitHub remote.
 
-**Changes** lists every file you or the agent touched, with line counts. Pick one to read its diff with line numbers and the changed words marked, then step to the next file or open it in the editor. **Ask for a review** and **Draft a commit message** put a ready request in the chat box.
+**Changes** lists every file you or the agent touched, with line counts. Pick one to read its diff with line numbers and the changed words marked. The other files stay collapsed around it, ready to open in place, and the arrows step through them in order. **Ask for a review** and **Draft a commit message** put a ready request in the chat box.
 
-**Commits** shows the branch's history since a base you choose, the files it changed overall, and each commit's own files and diffs.
+**Commits** shows the branch's history since a base you choose, the files it changed overall, and each commit's own files. Opening a file shows the rest of that commit collapsed around it.
 
 <img src="screenshots/commits.webp" width="647" alt="Commits since main, with the files changed on the branch">
 

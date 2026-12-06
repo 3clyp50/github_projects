@@ -286,31 +286,49 @@
               <section class="forge-diff" aria-label="Diff" @keydown.escape.stop="s.diff = null">
                 <header class="forge-diff-head">
                   <button type="button" class="forge-icon-button forge-narrow" title="Back to files" aria-label="Back to files" @click="s.diff = null"><x-icon name="arrow_back"></x-icon></button>
-                  <span class="forge-state" :data-state="s.diff.file.code" :aria-label="s.diff.file.label" x-text="s.diff.file.code"></span>
-                  <span class="forge-path" :title="s.diff.path"><span class="forge-dir" x-text="s.diff.file.dir"></span><span class="forge-name" x-text="s.diff.file.name"></span></span>
-                  <span class="forge-stat"><span class="pl" x-show="s.diff.file.added" x-text="'+' + s.diff.file.added"></span><span class="mi" x-show="s.diff.file.removed" x-text="'−' + s.diff.file.removed"></span></span>
+                  <span class="forge-diff-title" x-text="s.diffTitle()"></span>
                   <span class="forge-diff-tools">
                     <span class="forge-muted" x-show="s.diff.list.length > 1" x-text="s.position()"></span>
                     <button type="button" class="forge-icon-button" title="Previous file" aria-label="Previous file" x-show="s.diff.list.length > 1" :disabled="s.diff.list[0]?.path === s.diff.path" @click="s.step(-1)"><x-icon name="keyboard_arrow_up"></x-icon></button>
                     <button type="button" class="forge-icon-button" title="Next file" aria-label="Next file" x-show="s.diff.list.length > 1" :disabled="s.diff.list.at(-1)?.path === s.diff.path" @click="s.step(1)"><x-icon name="keyboard_arrow_down"></x-icon></button>
-                    <button type="button" class="forge-icon-button" title="Open in editor" aria-label="Open in editor" x-show="s.diff.scope === 'work' && s.diff.file.code !== 'D' && !s.diff.path.endsWith('/')" @click="s.openFile(s.diff.file)"><x-icon name="edit_document"></x-icon></button>
-                    <button type="button" class="forge-icon-button" title="Copy path" aria-label="Copy path" @click="s.copy(s.diff.path)"><x-icon name="content_copy"></x-icon></button>
                     <button type="button" class="forge-icon-button forge-wide" title="Close diff" aria-label="Close diff" @click="s.diff = null"><x-icon name="close"></x-icon></button>
                   </span>
                 </header>
-                <div class="forge-code" tabindex="0" aria-label="Changed lines">
-                  <p class="forge-note" x-show="!s.diff.rows && !s.diff.error"><x-icon class="spin" name="progress_activity"></x-icon>Reading diff…</p>
-                  <p class="forge-note" x-show="s.diff.error" x-text="s.diff.error"></p>
-                  <p class="forge-note" x-show="s.diff.binary"><x-icon name="draft"></x-icon>Binary file. No line diff to show.</p>
-                  <p class="forge-note" x-show="s.diff.rows && !s.diff.rows.length && !s.diff.binary && !s.diff.truncated">No line changes, only mode or metadata.</p>
-                  <p class="forge-note" x-show="s.diff.truncated && !s.diff.rows?.length">This file is too large to show here.</p>
-                  <div class="forge-lines" x-show="s.diff.rows?.length">
-                    <template x-for="(row, i) in (s.diff.rows || []).slice(0, s.diff.limit)" :key="i">
-                      <div class="forge-line" :class="row.kind"><span class="gutter"><span x-text="row.kind === 'hunk' ? '⋯' : row.a ?? ''"></span><span x-text="row.kind === 'hunk' ? '' : row.b ?? ''"></span></span><span class="code"><span x-text="row.parts[0]"></span><mark x-show="row.parts[1]" x-text="row.parts[1]"></mark><span x-text="row.parts[2]"></span></span></div>
-                    </template>
-                  </div>
-                  <button type="button" class="forge-more" x-show="s.diff.rows?.length > s.diff.limit" @click="s.diff.limit += 3000" x-text="'Show ' + (s.diff.rows?.length - s.diff.limit) + ' more lines'"></button>
-                  <p class="forge-note" x-show="s.diff.truncated && s.diff.rows?.length">The rest of this diff is too large to show here.</p>
+                <div class="forge-code" tabindex="0" aria-label="Changed files">
+                  <template x-for="f in s.diff?.list || []" :key="f.path">
+                    <section class="forge-file-diff" :class="{ open: s.diff?.open[f.path], focused: s.diff?.path === f.path }"
+                             x-data="{ get d() { return s.diff?.files[f.path] } }"
+                             x-effect="s.diff?.jump; s.diff?.path === f.path && $nextTick(() => $el.parentElement.scrollTop = $el.offsetTop)">
+                      <header class="forge-file-bar">
+                        <button type="button" class="forge-file-toggle" :aria-expanded="!!s.diff?.open[f.path]" :title="f.label + ': ' + f.path" @click="s.expand(f.path)">
+                          <x-icon :name="s.diff?.open[f.path] ? 'expand_more' : 'chevron_right'"></x-icon>
+                          <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
+                          <span class="forge-path"><span class="forge-dir" x-text="f.dir"></span><span class="forge-name" x-text="f.name"></span></span>
+                          <span class="forge-stat"><template x-if="f.added === null"><span>bin</span></template><span class="pl" x-show="f.added" x-text="'+' + f.added"></span><span class="mi" x-show="f.removed" x-text="'−' + f.removed"></span></span>
+                        </button>
+                        <button type="button" class="forge-icon-button" title="Open in editor" aria-label="Open in editor" x-show="s.diff?.scope === 'work' && f.code !== 'D' && !f.path.endsWith('/')" @click="s.openFile(f)"><x-icon name="edit_document"></x-icon></button>
+                        <button type="button" class="forge-icon-button" title="Copy path" aria-label="Copy path" @click="s.copy(f.path)"><x-icon name="content_copy"></x-icon></button>
+                      </header>
+                      <template x-if="s.diff?.open[f.path] && d">
+                        <div>
+                          <p class="forge-note" x-show="!d?.rows && !d?.error"><x-icon class="spin" name="progress_activity"></x-icon>Reading diff…</p>
+                          <p class="forge-note" x-show="d?.error" x-text="d?.error"></p>
+                          <p class="forge-note" x-show="d?.binary"><x-icon name="draft"></x-icon>Binary file. No line diff to show.</p>
+                          <p class="forge-note" x-show="d?.rows && !d?.rows.length && !d?.binary && !d?.truncated">No line changes, only mode or metadata.</p>
+                          <p class="forge-note" x-show="d?.truncated && !d?.rows?.length">This file is too large to show here.</p>
+                          <div class="forge-scroll" x-show="d?.rows?.length">
+                            <div class="forge-lines">
+                              <template x-for="(row, i) in (d?.rows || []).slice(0, d?.limit)" :key="i">
+                                <div class="forge-line" :class="row.kind"><span class="gutter"><span x-text="row.kind === 'hunk' ? '⋯' : row.a ?? ''"></span><span x-text="row.kind === 'hunk' ? '' : row.b ?? ''"></span></span><span class="code"><span x-text="row.parts[0]"></span><mark x-show="row.parts[1]" x-text="row.parts[1]"></mark><span x-text="row.parts[2]"></span></span></div>
+                              </template>
+                            </div>
+                          </div>
+                          <button type="button" class="forge-more" x-show="d?.rows?.length > d?.limit" @click="d.limit += 3000" x-text="'Show ' + (d?.rows?.length - d?.limit) + ' more lines'"></button>
+                          <p class="forge-note" x-show="d?.truncated && d?.rows?.length">The rest of this diff is too large to show here.</p>
+                        </div>
+                      </template>
+                    </section>
+                  </template>
                 </div>
               </section>
             </template>
@@ -523,12 +541,21 @@
   .github-projects .forge-diff { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .github-projects .forge-diff-head { display: flex; align-items: center; gap: .55rem; min-height: 40px; padding: .3rem .5rem .3rem .75rem; border-bottom: 1px solid var(--forge-line); }
   .github-projects .forge-diff-head .forge-narrow { margin-left: -.35rem; }
-  .github-projects .forge-diff-head .forge-path { font-weight: 500; }
+  .github-projects .forge-diff-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
   .github-projects .forge-diff-tools { display: flex; align-items: center; flex: none; gap: 1px; margin-left: auto; }
   .github-projects .forge-diff-tools .forge-muted { margin-right: .35rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .github-projects .forge-code { flex: 1 1 auto; min-height: 0; overflow: auto; font-family: var(--font-family-code); font-size: .75rem; line-height: 1.55; tab-size: 4; }
+  .github-projects .forge-code { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden auto; font-family: var(--font-family-code); font-size: .75rem; line-height: 1.55; tab-size: 4; }
   .github-projects .forge-code:focus-visible { outline: 2px solid var(--color-highlight); outline-offset: -2px; }
   .github-projects .forge-code .forge-note { font-family: var(--font-family-main); font-size: .8125rem; }
+  .github-projects .forge-file-diff { border-bottom: 1px solid var(--forge-line); }
+  .github-projects .forge-file-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 1px; min-height: 36px; padding: 0 .5rem 0 .3rem; background: var(--color-background); font-family: var(--font-family-main); font-size: .8125rem; }
+  .github-projects .forge-file-diff.open .forge-file-bar { border-bottom: 1px solid var(--forge-line); }
+  .github-projects .forge-file-diff.focused .forge-file-bar { box-shadow: inset 2px 0 var(--color-highlight); }
+  .github-projects .forge-file-toggle { display: flex; flex: 1; align-items: center; gap: .5rem; min-width: 0; padding: .4rem .25rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .github-projects .forge-file-toggle:focus-visible { border-radius: 6px; outline: 2px solid var(--color-highlight); outline-offset: -2px; }
+  .github-projects .forge-file-toggle > x-icon { flex: none; font-size: 1.1rem; color: var(--forge-muted); }
+  .github-projects .forge-file-diff.focused .forge-path { font-weight: 500; }
+  .github-projects .forge-scroll { overflow-x: auto; }
   .github-projects .forge-lines { display: inline-block; min-width: 100%; padding-bottom: .5rem; }
   .github-projects .forge-line { display: flex; min-width: 100%; }
   .github-projects .forge-line .gutter { position: sticky; left: 0; z-index: 1; display: flex; flex: none; background: var(--color-background); color: color-mix(in srgb, var(--color-text) 38%, transparent); user-select: none; }
