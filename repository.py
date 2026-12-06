@@ -174,16 +174,25 @@ def commit_files(root, sha):
     return _files(root, ("show", "--format=", "--diff-merges=first-parent"), _commit(root, sha))
 
 
-def patch(root, scope, path, base="", sha=""):
-    """Unified diff for one file of the working tree, the branch since its base, or one commit."""
-    if not isinstance(path, str) or not path:
+def patches(root, scope, paths, base="", sha=""):
+    """Unified diffs for files of the working tree, the branch since its base, or one commit.
+    Each file carries its own error, and files past a few diff limits are left for a later request."""
+    if not isinstance(paths, list) or not 0 < len(paths) <= 100 or not all(isinstance(path, str) and path for path in paths):
         raise ValueError("Choose a file from the list.")
-    spec = "--", ":(literal)" + path
     if scope == "work":
-        change = next((c for c in _status(root) if c["path"] == path), None)
-        if not change:
+        states = {c["path"]: c["state"] for c in _status(root)}
+        command = "diff", *DIFF, _tree(root, git(root, "rev-parse", "--verify", "--quiet", "HEAD", optional=True))
+    elif scope == "base":
+        command = "diff", *DIFF, _ref(root, base) + "...HEAD"
+    elif scope == "commit":
+        command = "show", "--format=", "--diff-merges=first-parent", *DIFF, _commit(root, sha)
+    else:
+        raise ValueError("Choose working changes, a base branch or a commit.")
+
+    def one(path):
+        if scope == "work" and path not in states:
             raise ValueError("This file has no working changes. Refresh the list.")
-        if change["state"] == "??":
+        if scope == "work" and states[path] == "??":
             # Only the exact untracked path Git reported is read, and never through a link.
             if path.endswith("/") or (root / path).is_symlink() or not (root / path).is_file():
                 raise ValueError("Untracked folders and links have no line diff.")
@@ -191,17 +200,22 @@ def patch(root, scope, path, base="", sha=""):
                 return dict(patch="", binary=False, truncated=True)
             out = git(root, "diff", "--no-index", *DIFF, "--", os.devnull, path, optional=True)
         else:
-            out = git(root, "diff", *DIFF, _tree(root, git(root, "rev-parse", "--verify", "--quiet", "HEAD", optional=True)), *spec)
-    elif scope == "base":
-        out = git(root, "diff", *DIFF, _ref(root, base) + "...HEAD", *spec)
-    elif scope == "commit":
-        out = git(root, "show", "--format=", "--diff-merges=first-parent", *DIFF, _commit(root, sha), *spec)
-    else:
-        raise ValueError("Choose working changes, a base branch or a commit.")
-    if re.search(r"^(Binary files .* differ|GIT binary patch)$", out, re.M):
-        return dict(patch="", binary=True, truncated=False)
-    truncated = len(out) > LIMIT
-    return dict(patch=out[:out.rfind("\n", 0, LIMIT)] if truncated else out, binary=False, truncated=truncated)
+            out = git(root, *command, "--", ":(literal)" + path)
+        if re.search(r"^(Binary files .* differ|GIT binary patch)$", out, re.M):
+            return dict(patch="", binary=True, truncated=False)
+        truncated = len(out) > LIMIT
+        return dict(patch=out[:out.rfind("\n", 0, LIMIT)] if truncated else out, binary=False, truncated=truncated)
+
+    found, size = {}, 0
+    for path in paths:
+        if size > 4 * LIMIT:
+            break
+        try:
+            found[path] = one(path)
+        except (ValueError, OSError) as exc:
+            found[path] = dict(error=str(exc))
+        size += len(found[path].get("patch", ""))
+    return found
 
 
 def publish(root, url, branch, oid, authorization):

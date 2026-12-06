@@ -140,7 +140,7 @@ def handle(data):
     if action == "commit":
         return {"changes": repository.commit_files(root, data.get("sha"))}
     if action == "diff":
-        return repository.patch(root, data.get("scope"), data.get("path"), data.get("base") or "", data.get("sha") or "")
+        return repository.patches(root, data.get("scope"), data.get("paths"), data.get("base") or "", data.get("sha") or "")
     remote = next((r for r in local["remotes"] if r["name"] == data.get("remote")), None)
     if not remote:
         raise ValueError("Choose a remote matching a configured provider instance.")

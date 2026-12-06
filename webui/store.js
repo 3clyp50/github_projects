@@ -8,6 +8,8 @@ const surface = "github";
 const endpoint = "/plugins/github_projects/forge";
 const requests = new Map();
 const checked = new Map();
+// Patch replies by scope and file. Commits never change; other scopes keep until the next refresh.
+const patches = new Map();
 let preferences;
 let lastPreferences = 0;
 const error = e => toastFrontendError(e.message || "Repository unavailable", "GitHub Projects");
@@ -48,7 +50,7 @@ function parse(patch) {
     for (let x = 0; x < Math.min(j - i, k - j); x++) mark(rows[i + x], rows[j + x]);
     i = Math.max(k, i + 1);
   }
-  return rows;
+  return Object.freeze(rows);
 }
 
 function mark(del, add) {
@@ -59,6 +61,19 @@ function mark(del, add) {
   if (p + s < 3) return;
   del.parts = [a.slice(0, p), a.slice(p, a.length - s), a.slice(a.length - s)];
   add.parts = [b.slice(0, p), b.slice(p, b.length - s), b.slice(b.length - s)];
+}
+
+const escape = text => text.replace(/[&<>]/g, c => c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;");
+
+// One string per file: a bound element per line made long diffs slow to open.
+function markup(rows, limit) {
+  let out = "";
+  for (const { kind, a, b, parts: [before, changed, after] } of rows.slice(0, limit)) {
+    const hunk = kind === "hunk";
+    out += `<div class="forge-line ${kind}"><span class="gutter"><span>${hunk ? "⋯" : a ?? ""}</span><span>${hunk ? "" : b ?? ""}</span></span>` +
+      `<span class="code">${escape(before)}${changed ? `<mark>${escape(changed)}</mark>` : ""}${escape(after)}</span></div>`;
+  }
+  return out;
 }
 
 export const store = createStore(plugin, {
@@ -268,6 +283,7 @@ export const store = createStore(plugin, {
     if (!keep || !data.remotes.some(r => r.name === this.remote))
       this.remote = (data.remotes.find(r => r.name === data.primary_remote) || data.remotes[0])?.name || "";
     if (!keep || !data.refs?.includes(this.base)) this.base = data.default_base || "";
+    for (const key of patches.keys()) if (!key.startsWith('["commit"')) patches.delete(key);
     if (this.diff?.scope === "work") {
       const { path, open } = this.diff, list = this.files(data.changes), file = list.find(f => f.path === path);
       this.diff = null;
@@ -306,11 +322,35 @@ export const store = createStore(plugin, {
   openDiff(file, list, scope, sha = "") {
     const base = scope === "base" ? this.base : "";
     const key = JSON.stringify([this.project, scope, base, sha]);
-    if (this.diff?.key !== key) this.diff = { key, scope, base, sha, list, path: "", open: {}, files: {}, jump: 0 };
+    if (this.diff?.key !== key) this.diff = { key, scope, base, sha, list, path: "", open: {}, files: {}, jump: 0, from: 0, to: 0 };
     else this.diff.list = list;
+    const at = list.findIndex(f => f.path === file.path);
+    // Long lists render a window of files around the chosen one; the rest are a click away.
+    if (at < this.diff.from || at >= this.diff.to) Object.assign(this.diff, { from: Math.max(0, at - 15), to: at + 16 });
     this.diff.path = file.path;
     this.diff.jump++;
     this.expand(file.path, true);
+    this.warm([...list.slice(at), ...list.slice(0, at)], scope, sha);
+  },
+  // One request for every uncached file of a list, sent when the pointer or focus first reaches it.
+  warm(list, scope, sha = "") {
+    return this.patch(scope, sha, list.map(f => f.path));
+  },
+  patch(scope, sha, paths) {
+    const project = this.project, base = scope === "base" ? this.base : "";
+    const key = path => JSON.stringify([scope, project, base, sha, path]);
+    const missing = paths.filter(path => !patches.has(key(path))).slice(0, 60);
+    if (missing.length) {
+      const reply = call("diff", project, { scope, base, sha, paths: missing });
+      for (const path of missing) {
+        const pending = reply.then(found => found[path] || (patches.delete(key(path)), null),
+          e => { patches.delete(key(path)); throw e; });
+        pending.catch(() => {});
+        patches.set(key(path), pending);
+      }
+      while (patches.size > 500) patches.delete(patches.keys().next().value);
+    }
+    return patches.get(key(paths[0]));
   },
   async expand(path, open = !this.diff.open[path]) {
     const diff = this.diff;
@@ -319,10 +359,13 @@ export const store = createStore(plugin, {
     diff.files[path] = { rows: null, limit: 1500, binary: false, truncated: false, error: "" };
     const entry = diff.files[path];
     try {
-      const data = await call("diff", this.project, { scope: diff.scope, path, base: diff.base, sha: diff.sha });
+      // A file left out of a full batch reply is asked for again on its own.
+      const data = await this.patch(diff.scope, diff.sha, [path]) || await this.patch(diff.scope, diff.sha, [path]);
+      if (data.error) throw new Error(data.error);
       Object.assign(entry, { rows: parse(data.patch), binary: data.binary, truncated: data.truncated });
     } catch (e) { entry.error = e.message; }
   },
+  lines(d) { return markup(d.rows, d.limit); },
   step(offset) {
     const { list, path, scope, sha } = this.diff;
     const next = list[list.findIndex(f => f.path === path) + offset];

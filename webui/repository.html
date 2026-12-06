@@ -121,7 +121,7 @@
                   </div>
                 </template>
                 <p class="forge-note" x-show="!changes.length"><x-icon name="check_circle"></x-icon>Working tree clean</p>
-                <ul class="forge-files">
+                <ul class="forge-files" @pointerenter="s.warm(changes, 'work')" @focusin="s.warm(changes, 'work')">
                   <template x-for="f in changes" :key="f.path">
                     <li><button type="button" class="forge-file" :class="{ active: s.diff?.scope === 'work' && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, changes, 'work')">
                       <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
@@ -157,7 +157,7 @@
                       <x-icon name="chevron_right"></x-icon><span x-text="compared.length + (compared.length === 1 ? ' file' : ' files') + ' changed on this branch'"></span>
                       <span class="forge-stat"><span class="pl" x-text="'+' + s.totals(compared).added"></span><span class="mi" x-text="'−' + s.totals(compared).removed"></span></span>
                     </summary>
-                    <ul class="forge-files">
+                    <ul class="forge-files" @pointerenter="s.warm(compared, 'base')" @focusin="s.warm(compared, 'base')">
                       <template x-for="f in compared" :key="f.path">
                         <li><button type="button" class="forge-file" :class="{ active: s.diff?.scope === 'base' && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, compared, 'base')">
                           <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
@@ -181,7 +181,7 @@
                         <span class="forge-stat"><span class="pl" x-show="c.added" x-text="'+' + c.added"></span><span class="mi" x-show="c.removed" x-text="'−' + c.removed"></span></span>
                       </button>
                       <template x-if="s.expanded === c.sha">
-                        <ul class="forge-files nested">
+                        <ul class="forge-files nested" @pointerenter="s.warm(s.files(s.commitFiles[c.sha]), 'commit', c.sha)" @focusin="s.warm(s.files(s.commitFiles[c.sha]), 'commit', c.sha)">
                           <li class="forge-note" x-show="!s.commitFiles[c.sha]"><x-icon class="spin" name="progress_activity"></x-icon>Loading files…</li>
                           <template x-for="f in s.files(s.commitFiles[c.sha])" :key="f.path">
                             <li><button type="button" class="forge-file" :class="{ active: s.diff?.sha === c.sha && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, s.files(s.commitFiles[c.sha]), 'commit', c.sha)">
@@ -295,7 +295,8 @@
                   </span>
                 </header>
                 <div class="forge-code" tabindex="0" aria-label="Changed files">
-                  <template x-for="f in s.diff?.list || []" :key="f.path">
+                  <button type="button" class="forge-more" x-show="s.diff?.from" @click="s.diff.from = Math.max(0, s.diff.from - 30)" x-text="'Show ' + Math.min(30, s.diff?.from) + ' earlier files'"></button>
+                  <template x-for="f in s.diff?.list.slice(s.diff.from, s.diff.to) || []" :key="f.path">
                     <section class="forge-file-diff" :class="{ open: s.diff?.open[f.path], focused: s.diff?.path === f.path }"
                              x-data="{ get d() { return s.diff?.files[f.path] } }"
                              x-effect="s.diff?.jump; s.diff?.path === f.path && $nextTick(() => $el.parentElement.scrollTop = $el.offsetTop)">
@@ -317,11 +318,7 @@
                           <p class="forge-note" x-show="d?.rows && !d?.rows.length && !d?.binary && !d?.truncated">No line changes, only mode or metadata.</p>
                           <p class="forge-note" x-show="d?.truncated && !d?.rows?.length">This file is too large to show here.</p>
                           <div class="forge-scroll" x-show="d?.rows?.length">
-                            <div class="forge-lines">
-                              <template x-for="(row, i) in (d?.rows || []).slice(0, d?.limit)" :key="i">
-                                <div class="forge-line" :class="row.kind"><span class="gutter"><span x-text="row.kind === 'hunk' ? '⋯' : row.a ?? ''"></span><span x-text="row.kind === 'hunk' ? '' : row.b ?? ''"></span></span><span class="code"><span x-text="row.parts[0]"></span><mark x-show="row.parts[1]" x-text="row.parts[1]"></mark><span x-text="row.parts[2]"></span></span></div>
-                              </template>
-                            </div>
+                            <div class="forge-lines" x-html="d?.rows?.length ? s.lines(d) : ''"></div>
                           </div>
                           <button type="button" class="forge-more" x-show="d?.rows?.length > d?.limit" @click="d.limit += 3000" x-text="'Show ' + (d?.rows?.length - d?.limit) + ' more lines'"></button>
                           <p class="forge-note" x-show="d?.truncated && d?.rows?.length">The rest of this diff is too large to show here.</p>
@@ -329,6 +326,7 @@
                       </template>
                     </section>
                   </template>
+                  <button type="button" class="forge-more" x-show="s.diff?.list.length > s.diff?.to" @click="s.diff.to += 30" x-text="'Show ' + Math.min(30, s.diff?.list.length - s.diff?.to) + ' more files'"></button>
                 </div>
               </section>
             </template>

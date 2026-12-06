@@ -81,24 +81,22 @@ def test_diffs_counts_and_history(checkout):
     rows = {c["path"]: (c["added"], c["removed"]) for c in data["changes"]}
     assert rows == {"notes.txt": (1, 1), "new.txt": (3, 0), "blob.bin": (None, None)}
     assert data["upstream"] == dict(name="start", ahead=1, behind=0, gone=False) and data["trees"][0]["dirty"] == 3
-    assert "-two\n+three" in run(action="diff", scope="work", path="notes.txt")["patch"]
-    assert "+c\n\\ No newline" in run(action="diff", scope="work", path="new.txt")["patch"]
-    assert run(action="diff", scope="work", path="blob.bin")["binary"]
-    for outside in ("../outside.txt", "/etc/hostname", "notes.txt/../../outside.txt"):
-        with pytest.raises(ValueError):
-            run(action="diff", scope="work", path=outside)
+    work = run(action="diff", scope="work", paths=["notes.txt", "new.txt", "blob.bin", "../outside.txt", "/etc/hostname", "notes.txt/../../outside.txt"])
+    assert "-two\n+three" in work["notes.txt"]["patch"] and "+c\n\\ No newline" in work["new.txt"]["patch"]
+    assert work["blob.bin"]["binary"]
+    assert all(work[outside]["error"] for outside in ("../outside.txt", "/etc/hostname", "notes.txt/../../outside.txt"))
     compared = run(action="compare", base="refs/heads/start")
     assert compared["changes"] == [{"state":"A","path":"notes.txt","added":2,"removed":0}]
     [commit] = compared["commits"]
     assert (commit["subject"], commit["files"], commit["added"]) == ("Add notes", 1, 2)
     assert [c["subject"] for c in run(action="compare")["commits"]] == ["Add notes", "Start"]
     assert run(action="commit", sha=commit["sha"][:12])["changes"][0]["path"] == "notes.txt"
-    assert "+two" in run(action="diff", scope="commit", sha=commit["sha"], path="notes.txt")["patch"]
-    assert "+two" in run(action="diff", scope="base", base="refs/heads/start", path="notes.txt")["patch"]
+    assert "+two" in run(action="diff", scope="commit", sha=commit["sha"], paths=["notes.txt"])["notes.txt"]["patch"]
+    assert "+two" in run(action="diff", scope="base", base="refs/heads/start", paths=["notes.txt"])["notes.txt"]["patch"]
     for wrong in (dict(scope="commit", sha="--output=x"), dict(scope="commit", sha="abcdef0123"),
-                  dict(scope="base", base="HEAD~1"), dict(scope="tree")):
+                  dict(scope="base", base="HEAD~1"), dict(scope="tree"), dict(scope="work", paths=["x"] * 101)):
         with pytest.raises(ValueError):
-            run(action="diff", path="notes.txt", **wrong)
+            run(action="diff", **{"paths": ["notes.txt"], **wrong})
 
 
 def test_access_reports_sources_without_values(checkout, monkeypatch):
