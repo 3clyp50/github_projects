@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GitHub authorization</title>
+<style>:root{color-scheme:light dark} body{max-width:32rem;margin:4rem auto;padding:0 1.25rem;font:1rem/1.6 Rubik,system-ui,sans-serif} h1{font-size:1.4rem;font-weight:600} button{font:inherit;padding:.35rem .9rem;margin-right:.75rem}</style></head>
+<body><main><h1>GitHub authorization</h1><p role="status">Completing sign-in…</p><button type="button" onclick="window.close()">Close tab</button> <a href="/">Return to Agent Zero</a></main>
+<script type="module">
+const params = new URLSearchParams(location.search);
+history.replaceState(null, "", location.pathname);
+const status = document.querySelector("[role=status]");
+try {
+  if (!params.get("code") || !params.get("state")) throw new Error("Sign-in was cancelled or the callback is incomplete.");
+  const { callJsonApi } = await import("/js/api.js");
+  const reply = await callJsonApi("/plugins/github_projects/forge", { action:"finish", code:params.get("code"), state:params.get("state") });
+  if (!reply.ok) throw new Error(reply.error);
+  status.textContent = "Connected as " + reply.data.login + ".";
+  const channel = new BroadcastChannel("github_projects:" + params.get("state"));
+  channel.postMessage("connected");
+  channel.close();
+} catch (e) { status.textContent = e.message || "Sign-in failed."; }
+</script></body></html>

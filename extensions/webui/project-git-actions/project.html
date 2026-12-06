@@ -1,0 +1,3 @@
+<html><head><script type="module" src="/usr/plugins/github_projects/webui/store.js"></script></head><body>
+<div x-data><template x-if="$store.github_projects"><div x-data="{get name(){return $store.projects?.selectedProject?.name}}" x-effect="$store.github_projects.observe(name,'project_action')"
+ x-every-minute="$store.github_projects.observe(name,'project_action')" x-show="$store.github_projects.visible(name,'project_action')"><button type="button" class="button" style="gap:.45rem" @click="$store.github_projects.open(name)"><img style="filter:var(--svg-filter)" src="/usr/plugins/github_projects/webui/brand.svg" width="16" height="16" alt=""> GitHub</button></div></template></div></body></html>

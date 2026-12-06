@@ -1,0 +1,577 @@
+<html>
+<head>
+  <title>GitHub</title>
+  <script type="module" src="/usr/plugins/github_projects/webui/store.js"></script>
+</head>
+<body>
+  <div x-data class="forge-host"><template x-if="$store.github_projects">
+    <div class="github-projects forge" :class="{ 'has-diff': !!s.diff }"
+         x-data="{ menu: false, get s() { return $store.github_projects }, get changes() { return this.s.files(this.s.details?.changes) },
+                   get compared() { return this.s.files(this.s.compared) } }"
+         x-effect="$store.rightCanvas?.isSurfaceVisible('github') && s.follow($store.chats?.selectedContext?.project?.name)">
+
+      <header class="forge-head">
+        <div class="forge-switch" @click.outside="menu = false" @keydown.escape.stop="menu = false; $refs.repo.focus()">
+          <button type="button" class="forge-repo" x-ref="repo" aria-haspopup="listbox" :aria-expanded="menu" @click="menu = !menu; menu && s.listRepositories()">
+            <img class="forge-brand" src="/usr/plugins/github_projects/webui/brand.svg" alt="GitHub">
+            <span class="forge-text">
+              <span class="forge-strong" x-text="s.project ? s.title() : 'Choose a repository'"></span>
+              <span class="forge-muted" x-text="s.selected()?.slug || (s.project ? 'No GitHub remote' : 'GitHub')"></span>
+            </span>
+            <x-icon name="unfold_more"></x-icon>
+          </button>
+          <div class="forge-menu" role="listbox" aria-label="Repositories" x-show="menu" x-transition.opacity.duration.100ms style="display: none">
+            <p class="forge-note" x-show="!s.repositories"><x-icon class="spin" name="progress_activity"></x-icon>Finding repositories…</p>
+            <p class="forge-note" x-show="s.repositories && !s.repositories.length">No project has a GitHub remote yet.</p>
+            <template x-for="r in s.repositories || []" :key="r.name">
+              <button type="button" role="option" :aria-selected="r.name === s.project" @click="menu = false; s.load(r.name)">
+                <span class="forge-dot" :style="r.color ? { background: r.color } : {}"></span>
+                <span class="forge-text"><span class="forge-strong" x-text="r.title"></span><span class="forge-muted" x-text="r.slug"></span></span>
+                <span class="forge-tag" x-show="r.name === s.chatProject">This chat</span>
+                <code x-text="r.branch"></code>
+              </button>
+            </template>
+          </div>
+        </div>
+        <div class="forge-tools">
+          <button type="button" class="forge-icon-button" title="Refresh" aria-label="Refresh repository" x-show="s.project" :disabled="s.loading" @click="s.refresh()">
+            <x-icon :class="{ spin: s.loading }" name="refresh"></x-icon>
+          </button>
+          <a class="forge-icon-button" x-show="s.selected()" :href="s.selected()?.url" target="_blank" rel="noopener noreferrer" title="Open on GitHub" aria-label="Open on GitHub"><x-icon name="open_in_new"></x-icon></a>
+          <button type="button" class="forge-icon-button" title="Plugin settings" aria-label="GitHub plugin settings" @click="s.settings()"><x-icon name="settings"></x-icon></button>
+        </div>
+      </header>
+
+      <template x-if="!s.project">
+        <div class="forge-empty">
+          <x-icon name="folder_code"></x-icon>
+          <h3>No repository selected</h3>
+          <p>Open a chat in a project, or choose a repository above.</p>
+        </div>
+      </template>
+
+      <template x-if="s.project && !s.details">
+        <p class="forge-empty"><x-icon class="spin" name="progress_activity"></x-icon>Reading repository…</p>
+      </template>
+
+      <template x-if="s.details && !s.details.repository">
+        <section class="forge-empty forge-clone" x-data="{ url: '', failure: '', connecting: false }">
+          <x-icon name="folder_off"></x-icon>
+          <h3>This project has no Git repository yet</h3>
+          <p>Clone its GitHub repository to see changes, worktrees and pull requests here. Your files stay. For a private repository, add an access token in Edit project.</p>
+          <form class="forge-connect" @submit.prevent="
+            if (connecting || !url.trim()) return;
+            connecting = true; failure = '';
+            try { await s.connect(url); } catch (e) { failure = e.message; } finally { connecting = false; }">
+            <input type="text" x-model="url" placeholder="https://github.com/owner/repo.git" aria-label="Repository URL" autocomplete="off" autocapitalize="none" spellcheck="false" :disabled="connecting">
+            <button type="submit" class="btn btn-ok" :disabled="connecting || !url.trim()" x-text="connecting ? 'Cloning…' : 'Clone'"></button>
+          </form>
+          <p class="forge-error" role="alert" x-show="failure" x-text="failure"></p>
+          <button type="button" class="forge-link" @click="s.editProject()">Open Edit project<x-icon name="arrow_forward"></x-icon></button>
+        </section>
+      </template>
+
+      <template x-if="s.details?.repository">
+        <div class="forge-main">
+          <div class="forge-ref">
+            <x-icon name="fork_right"></x-icon>
+            <span class="forge-branch" x-text="s.branch(s.project)"></span>
+            <template x-if="s.details.upstream">
+              <span class="forge-sync" :title="s.details.upstream.gone ? s.details.upstream.name + ' no longer exists' : 'Compared with ' + s.details.upstream.name">
+                <template x-if="s.details.upstream.gone"><span class="warn">Upstream gone</span></template>
+                <template x-if="!s.details.upstream.gone && !s.details.upstream.ahead && !s.details.upstream.behind"><span><x-icon name="check"></x-icon>In sync</span></template>
+                <span x-show="s.details.upstream.ahead" :aria-label="s.details.upstream.ahead + ' to push'"><x-icon name="arrow_upward"></x-icon><span x-text="s.details.upstream.ahead"></span></span>
+                <span x-show="s.details.upstream.behind" :aria-label="s.details.upstream.behind + ' to pull'"><x-icon name="arrow_downward"></x-icon><span x-text="s.details.upstream.behind"></span></span>
+                <code x-text="s.details.upstream.name"></code>
+              </span>
+            </template>
+            <button type="button" class="forge-sha" x-show="s.details.head" :title="'Copy ' + s.details.head" @click="s.copy(s.details.head, 'Commit SHA copied')">
+              <code x-text="s.details.head.slice(0, 7)"></code><x-icon name="content_copy"></x-icon>
+            </button>
+            <code x-show="!s.details.head">No commits yet</code>
+          </div>
+
+          <template x-if="s.currentPull()">
+            <a class="forge-pr" :href="s.currentPull().url" target="_blank" rel="noopener noreferrer">
+              <x-icon name="merge" :class="s.currentPull().draft ? 'draft' : 'open'"></x-icon>
+              <span class="forge-text">
+                <span class="forge-strong"><span class="forge-muted" x-text="'#' + s.currentPull().number"></span> <span x-text="s.currentPull().title"></span></span>
+                <span class="forge-status"><span class="forge-flow"><code x-text="s.currentPull().base"></code><x-icon name="arrow_left_alt"></x-icon><code x-text="s.currentPull().head"></code></span><template x-if="s.checks(s.currentPull())"><span class="forge-checks" :data-tone="s.checks(s.currentPull()).tone" :title="s.checks(s.currentPull()).title"><x-icon :name="s.checks(s.currentPull()).icon"></x-icon><span x-text="s.checks(s.currentPull()).label"></span></span></template><template x-if="s.verdict(s.currentPull())"><span class="forge-review" :data-tone="s.verdict(s.currentPull()).tone" x-text="s.verdict(s.currentPull()).label"></span></template></span>
+              </span>
+              <span class="forge-tag" :class="s.currentPull().draft ? '' : 'accent'" x-text="s.currentPull().draft ? 'Draft' : 'Open'"></span>
+            </a>
+          </template>
+
+          <nav class="forge-tabs" role="tablist" aria-label="Repository views">
+            <template x-for="[id, label, count] in [['changes', 'Changes', changes.length], ['commits', 'Commits', s.commits?.length], ['pulls', 'Pull requests', s.review?.account ? s.review.pulls.length : null], ['trees', 'Worktrees', s.details?.trees.length]]" :key="id">
+              <button type="button" role="tab" :aria-selected="s.tab === id" @click="s.tab = id; s.diff = null">
+                <span x-text="label"></span><span class="forge-count" x-show="count" x-text="count"></span>
+              </button>
+            </template>
+          </nav>
+
+          <div class="forge-body">
+            <div class="forge-list">
+
+              <section x-show="s.tab === 'changes'" role="tabpanel" aria-label="Changes">
+                <template x-if="changes.length">
+                  <div class="forge-sum">
+                    <span x-text="changes.length + (changes.length === 1 ? ' file changed' : ' files changed')"></span>
+                    <span class="forge-stat"><span class="pl" x-text="'+' + s.totals(changes).added"></span><span class="mi" x-text="'−' + s.totals(changes).removed"></span></span>
+                  </div>
+                </template>
+                <p class="forge-note" x-show="!changes.length"><x-icon name="check_circle"></x-icon>Working tree clean</p>
+                <ul class="forge-files">
+                  <template x-for="f in changes" :key="f.path">
+                    <li><button type="button" class="forge-file" :class="{ active: s.diff?.scope === 'work' && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, changes, 'work')">
+                      <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
+                      <span class="forge-path"><span class="forge-dir" x-text="f.dir"></span><span class="forge-name" x-text="f.name"></span></span>
+                      <span class="forge-staged" x-show="f.staged" :title="f.staged" aria-hidden="true"></span>
+                      <span class="forge-stat"><template x-if="f.added === null"><span>bin</span></template><span class="pl" x-show="f.added" x-text="'+' + f.added"></span><span class="mi" x-show="f.removed" x-text="'−' + f.removed"></span></span>
+                    </button></li>
+                  </template>
+                </ul>
+                <div class="forge-ask" x-show="changes.length">
+                  <button type="button" @click="s.ask('Review the uncommitted changes in this project. Point out bugs, risks and anything unfinished.')"><x-icon name="rate_review"></x-icon>Ask for a review</button>
+                  <button type="button" @click="s.ask('Write a concise commit message for the uncommitted changes in this project.')"><x-icon name="edit_note"></x-icon>Draft a commit message</button>
+                </div>
+              </section>
+
+              <section x-show="s.tab === 'commits'" role="tabpanel" aria-label="Commits">
+                <label class="forge-base">
+                  <span>Since</span>
+                  <select x-model="s.base" :disabled="!s.details.head" @change="s.diff = null; s.compare()">
+                    <option value="">All history</option>
+                    <template x-for="group in s.refGroups()" :key="group.label">
+                      <optgroup :label="group.label">
+                        <template x-for="[ref, label] in group.refs" :key="ref"><option :value="ref" :selected="ref === s.base" x-text="label"></option></template>
+                      </optgroup>
+                    </template>
+                  </select>
+                </label>
+                <p class="forge-note" x-show="s.comparing"><x-icon class="spin" name="progress_activity"></x-icon>Reading history…</p>
+                <p class="forge-note" x-show="!s.details.head">No commits yet.</p>
+                <template x-if="compared.length">
+                  <details class="forge-group" open>
+                    <summary>
+                      <x-icon name="chevron_right"></x-icon><span x-text="compared.length + (compared.length === 1 ? ' file' : ' files') + ' changed on this branch'"></span>
+                      <span class="forge-stat"><span class="pl" x-text="'+' + s.totals(compared).added"></span><span class="mi" x-text="'−' + s.totals(compared).removed"></span></span>
+                    </summary>
+                    <ul class="forge-files">
+                      <template x-for="f in compared" :key="f.path">
+                        <li><button type="button" class="forge-file" :class="{ active: s.diff?.scope === 'base' && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, compared, 'base')">
+                          <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
+                          <span class="forge-path"><span class="forge-dir" x-text="f.dir"></span><span class="forge-name" x-text="f.name"></span></span>
+                          <span class="forge-stat"><template x-if="f.added === null"><span>bin</span></template><span class="pl" x-show="f.added" x-text="'+' + f.added"></span><span class="mi" x-show="f.removed" x-text="'−' + f.removed"></span></span>
+                        </button></li>
+                      </template>
+                    </ul>
+                  </details>
+                </template>
+                <p class="forge-note" x-show="s.base && s.commits?.length === 0"><x-icon name="check_circle"></x-icon>Nothing committed since this branch left the base</p>
+                <ul class="forge-commits">
+                  <template x-for="c in s.commits || []" :key="c.sha">
+                    <li :class="{ open: s.expanded === c.sha }">
+                      <button type="button" class="forge-commit" :aria-expanded="s.expanded === c.sha" @click="s.toggleCommit(c.sha)">
+                        <span class="forge-node" aria-hidden="true"></span>
+                        <span class="forge-text">
+                          <span class="forge-strong" x-text="c.subject"></span>
+                          <span class="forge-muted"><code x-text="c.sha.slice(0, 7)"></code> <span x-text="c.author + ' · ' + s.when(c.date)"></span></span>
+                        </span>
+                        <span class="forge-stat"><span class="pl" x-show="c.added" x-text="'+' + c.added"></span><span class="mi" x-show="c.removed" x-text="'−' + c.removed"></span></span>
+                      </button>
+                      <template x-if="s.expanded === c.sha">
+                        <ul class="forge-files nested">
+                          <li class="forge-note" x-show="!s.commitFiles[c.sha]"><x-icon class="spin" name="progress_activity"></x-icon>Loading files…</li>
+                          <template x-for="f in s.files(s.commitFiles[c.sha])" :key="f.path">
+                            <li><button type="button" class="forge-file" :class="{ active: s.diff?.sha === c.sha && s.diff.path === f.path }" :title="f.label + ': ' + f.path" @click="s.openDiff(f, s.files(s.commitFiles[c.sha]), 'commit', c.sha)">
+                              <span class="forge-state" :data-state="f.code" :aria-label="f.label" x-text="f.code"></span>
+                              <span class="forge-path"><span class="forge-dir" x-text="f.dir"></span><span class="forge-name" x-text="f.name"></span></span>
+                              <span class="forge-stat"><template x-if="f.added === null"><span>bin</span></template><span class="pl" x-show="f.added" x-text="'+' + f.added"></span><span class="mi" x-show="f.removed" x-text="'−' + f.removed"></span></span>
+                            </button></li>
+                          </template>
+                        </ul>
+                      </template>
+                    </li>
+                  </template>
+                </ul>
+              </section>
+
+              <section x-show="s.tab === 'pulls'" role="tabpanel" aria-label="Pull requests">
+                <template x-if="!s.remote">
+                  <div class="forge-empty">
+                    <x-icon name="cloud_off"></x-icon>
+                    <h3>No GitHub remote</h3>
+                    <p>Add a github.com remote to review pull requests and publish this branch.</p>
+                  </div>
+                </template>
+                <template x-if="s.selected()">
+                  <div>
+                    <div class="forge-who">
+                      <span class="forge-avatar" aria-hidden="true"><span x-show="s.review?.account" x-text="s.review?.account?.[0]"></span><x-icon x-show="!s.review?.account" :name="s.access() === 'OAuth' ? 'person' : s.access() ? 'key' : 'person_off'"></x-icon></span>
+                      <span class="forge-text">
+                        <span class="forge-strong" x-text="s.review?.account || (s.access() === 'OAuth' ? 'Linked account' : s.access() ? 'Access token' : 'Not connected')"></span>
+                        <span class="forge-muted" x-text="s.access() === 'OAuth' ? 'Signed in from this browser' : s.access() ? 'Shared access token' : 'Sign in to see pull requests'"></span>
+                      </span>
+                      <select class="forge-control" aria-label="Remote" x-show="s.details.remotes.length > 1" x-model="s.remote" :disabled="!!s.busy" @change="s.resetRemote()">
+                        <template x-for="r in s.details?.remotes || []" :key="r.name"><option :value="r.name" :selected="r.name === s.remote" x-text="r.name"></option></template>
+                      </select>
+                      <button type="button" class="btn btn-ok" x-show="(s.selected().can_link || s.selected().can_code) && s.access() !== 'OAuth' && !s.device" :disabled="!!s.busy" @click="s.signIn()">Sign in</button>
+                      <button type="button" class="button" x-show="!s.selected().can_link && !s.selected().can_code && !s.access()" @click="s.settings()">Set up access</button>
+                      <button type="button" class="forge-icon-button" x-show="s.access()" title="Refresh pull requests" aria-label="Refresh pull requests" :disabled="!!s.busy" @click="s.run('review')"><x-icon :class="{ spin: s.busy === 'review' }" name="refresh"></x-icon></button>
+                      <button type="button" class="forge-icon-button" x-show="s.access() === 'OAuth'" title="Disconnect" aria-label="Disconnect GitHub account" :disabled="!!s.busy" @click="s.run('disconnect')"><x-icon name="logout"></x-icon></button>
+                    </div>
+                    <template x-if="s.device">
+                      <div class="forge-device" role="status" aria-live="polite">
+                        <span class="forge-muted" x-show="!s.device.error">Enter this code on GitHub</span>
+                        <button type="button" class="forge-device-code" x-show="!s.device.error" title="Copy code" @click="s.copy(s.device.code, 'Code copied')"><code x-text="s.device.code"></code><x-icon name="content_copy"></x-icon></button>
+                        <p class="forge-error" x-show="s.device.error" x-text="s.device.error"></p>
+                        <span class="forge-actions">
+                          <a class="btn btn-ok" x-show="!s.device.error" :href="s.device.url" target="_blank" rel="noopener noreferrer" @click="navigator.clipboard?.writeText(s.device.code).catch(() => {})">Copy code and open GitHub<x-icon name="open_in_new"></x-icon></a>
+                          <button type="button" class="btn btn-ok" x-show="s.device.error" :disabled="!!s.busy" @click="s.device = null; s.signIn()">Get a new code</button>
+                          <button type="button" class="button" @click="s.device = null">Cancel</button>
+                        </span>
+                        <p class="forge-muted" x-show="!s.device.error"><x-icon class="spin" name="progress_activity"></x-icon><span x-text="'Waiting for approval. The code works for ' + Math.round(s.device.expires_in / 60) + ' minutes.'"></span></p>
+                      </div>
+                    </template>
+                    <p class="forge-note" x-show="s.access() && !s.review && s.busy === 'review'"><x-icon class="spin" name="progress_activity"></x-icon>Loading pull requests…</p>
+                    <div class="forge-note" x-show="s.access() && !s.review && s.busy !== 'review'">Pull requests did not load. <button type="button" class="forge-link" @click="s.run('review')">Try again</button></div>
+                    <p class="forge-note" x-show="s.review?.account && !s.review.pulls.length && !s.newPull()"><x-icon name="check_circle"></x-icon>No open pull requests</p>
+                    <ul class="forge-pulls">
+                      <template x-if="s.newPull()">
+                        <li class="forge-new-pull">
+                          <x-icon name="add_circle"></x-icon>
+                          <span class="forge-text"><span class="forge-strong">No pull request for this branch yet</span><span class="forge-flow"><code x-text="s.details.branch"></code></span></span>
+                          <a class="button" :href="s.newPull()" target="_blank" rel="noopener noreferrer">Create<x-icon name="open_in_new"></x-icon></a>
+                        </li>
+                      </template>
+                      <template x-for="pr in s.pulls()" :key="pr.number">
+                        <li :class="{ current: s.ownBranch(pr) }">
+                          <x-icon name="merge" :class="pr.draft ? 'draft' : 'open'"></x-icon>
+                          <span class="forge-text">
+                            <a class="forge-strong" :href="pr.url" target="_blank" rel="noopener noreferrer" x-text="pr.title"></a>
+                            <span class="forge-muted" x-text="['#' + pr.number, pr.author, pr.updated && 'updated ' + s.when(pr.updated)].filter(Boolean).join(' · ')"></span>
+                            <span class="forge-status"><span class="forge-flow"><code x-text="pr.base"></code><x-icon name="arrow_left_alt"></x-icon><code x-text="pr.head"></code></span><template x-if="s.checks(pr)"><span class="forge-checks" :data-tone="s.checks(pr).tone" :title="s.checks(pr).title"><x-icon :name="s.checks(pr).icon"></x-icon><span x-text="s.checks(pr).label"></span></span></template><template x-if="s.verdict(pr)"><span class="forge-review" :data-tone="s.verdict(pr).tone" x-text="s.verdict(pr).label"></span></template></span>
+                          </span>
+                          <span class="forge-tag" x-show="pr.draft">Draft</span>
+                          <span class="forge-tag accent" x-show="s.ownBranch(pr)">This branch</span>
+                        </li>
+                      </template>
+                    </ul>
+                  </div>
+                </template>
+              </section>
+
+              <section x-show="s.tab === 'trees'" role="tabpanel" aria-label="Worktrees">
+                <ul class="forge-trees">
+                  <template x-for="tree in s.details?.trees || []" :key="tree.path">
+                    <li :class="{ current: tree.current }">
+                      <x-icon name="fork_right"></x-icon>
+                      <span class="forge-text">
+                        <span class="forge-strong" x-text="tree.branch || ('Detached ' + tree.head)"></span>
+                        <span class="forge-muted" x-text="[tree.folder, tree.dirty === 0 && 'clean', tree.dirty && tree.dirty + (tree.dirty === 1 ? ' change' : ' changes')].filter(Boolean).join(' · ')"></span>
+                      </span>
+                      <span class="forge-tag" x-show="tree.current">This project</span>
+                      <span class="forge-tag warn" x-show="tree.locked">Locked</span>
+                      <span class="forge-tag warn" x-show="tree.missing">Missing</span>
+                      <button type="button" class="forge-link" x-show="tree.project && !tree.current" @click="s.load(tree.project)">Open</button>
+                      <button type="button" class="forge-icon-button" title="Copy path" aria-label="Copy path" @click="s.copy(tree.path)"><x-icon name="content_copy"></x-icon></button>
+                    </li>
+                  </template>
+                </ul>
+              </section>
+            </div>
+
+            <template x-if="s.diff">
+              <section class="forge-diff" aria-label="Diff" @keydown.escape.stop="s.diff = null">
+                <header class="forge-diff-head">
+                  <button type="button" class="forge-icon-button forge-narrow" title="Back to files" aria-label="Back to files" @click="s.diff = null"><x-icon name="arrow_back"></x-icon></button>
+                  <span class="forge-state" :data-state="s.diff.file.code" :aria-label="s.diff.file.label" x-text="s.diff.file.code"></span>
+                  <span class="forge-path" :title="s.diff.path"><span class="forge-dir" x-text="s.diff.file.dir"></span><span class="forge-name" x-text="s.diff.file.name"></span></span>
+                  <span class="forge-stat"><span class="pl" x-show="s.diff.file.added" x-text="'+' + s.diff.file.added"></span><span class="mi" x-show="s.diff.file.removed" x-text="'−' + s.diff.file.removed"></span></span>
+                  <span class="forge-diff-tools">
+                    <span class="forge-muted" x-show="s.diff.list.length > 1" x-text="s.position()"></span>
+                    <button type="button" class="forge-icon-button" title="Previous file" aria-label="Previous file" x-show="s.diff.list.length > 1" :disabled="s.diff.list[0]?.path === s.diff.path" @click="s.step(-1)"><x-icon name="keyboard_arrow_up"></x-icon></button>
+                    <button type="button" class="forge-icon-button" title="Next file" aria-label="Next file" x-show="s.diff.list.length > 1" :disabled="s.diff.list.at(-1)?.path === s.diff.path" @click="s.step(1)"><x-icon name="keyboard_arrow_down"></x-icon></button>
+                    <button type="button" class="forge-icon-button" title="Open in editor" aria-label="Open in editor" x-show="s.diff.scope === 'work' && s.diff.file.code !== 'D' && !s.diff.path.endsWith('/')" @click="s.openFile(s.diff.file)"><x-icon name="edit_document"></x-icon></button>
+                    <button type="button" class="forge-icon-button" title="Copy path" aria-label="Copy path" @click="s.copy(s.diff.path)"><x-icon name="content_copy"></x-icon></button>
+                    <button type="button" class="forge-icon-button forge-wide" title="Close diff" aria-label="Close diff" @click="s.diff = null"><x-icon name="close"></x-icon></button>
+                  </span>
+                </header>
+                <div class="forge-code" tabindex="0" aria-label="Changed lines">
+                  <p class="forge-note" x-show="!s.diff.rows && !s.diff.error"><x-icon class="spin" name="progress_activity"></x-icon>Reading diff…</p>
+                  <p class="forge-note" x-show="s.diff.error" x-text="s.diff.error"></p>
+                  <p class="forge-note" x-show="s.diff.binary"><x-icon name="draft"></x-icon>Binary file. No line diff to show.</p>
+                  <p class="forge-note" x-show="s.diff.rows && !s.diff.rows.length && !s.diff.binary && !s.diff.truncated">No line changes, only mode or metadata.</p>
+                  <p class="forge-note" x-show="s.diff.truncated && !s.diff.rows?.length">This file is too large to show here.</p>
+                  <div class="forge-lines" x-show="s.diff.rows?.length">
+                    <template x-for="(row, i) in (s.diff.rows || []).slice(0, s.diff.limit)" :key="i">
+                      <div class="forge-line" :class="row.kind"><span class="gutter"><span x-text="row.kind === 'hunk' ? '⋯' : row.a ?? ''"></span><span x-text="row.kind === 'hunk' ? '' : row.b ?? ''"></span></span><span class="code"><span x-text="row.parts[0]"></span><mark x-show="row.parts[1]" x-text="row.parts[1]"></mark><span x-text="row.parts[2]"></span></span></div>
+                    </template>
+                  </div>
+                  <button type="button" class="forge-more" x-show="s.diff.rows?.length > s.diff.limit" @click="s.diff.limit += 3000" x-text="'Show ' + (s.diff.rows?.length - s.diff.limit) + ' more lines'"></button>
+                  <p class="forge-note" x-show="s.diff.truncated && s.diff.rows?.length">The rest of this diff is too large to show here.</p>
+                </div>
+              </section>
+            </template>
+          </div>
+
+          <footer class="forge-push" x-show="s.review?.allow_push && s.details.branch">
+            <template x-if="!s.preview">
+              <div class="forge-push-bar">
+                <x-icon name="upload"></x-icon>
+                <span class="forge-text">
+                  <span class="forge-strong">Push <code x-text="s.details.branch"></code></span>
+                  <span class="forge-muted" x-text="'to ' + s.remote + ' · ' + s.selected()?.slug"></span>
+                </span>
+                <button type="button" class="btn btn-ok" :disabled="!!s.busy || !s.details.head" @click="s.run('preview')" x-text="s.busy === 'preview' ? 'Checking…' : 'Preview push'"></button>
+              </div>
+            </template>
+            <template x-if="s.preview">
+              <div class="forge-sheet" tabindex="-1" aria-label="Push preview" x-init="$nextTick(() => $el.focus())" @keydown.escape.stop="s.preview = null">
+                <h4>Review before pushing</h4>
+                <dl class="forge-facts">
+                  <div><dt>Commit</dt><dd><code :title="s.preview.head" x-text="s.preview.head.slice(0, 12)"></code></dd></div>
+                  <div><dt>Branch</dt><dd><code x-text="s.preview.branch"></code></dd></div>
+                  <div><dt>Destination</dt><dd x-text="s.preview.url"></dd></div>
+                  <div><dt>Account</dt><dd x-text="s.preview.account"></dd></div>
+                </dl>
+                <p class="forge-muted">Nothing leaves this machine until you push. No force push.</p>
+                <span class="forge-actions">
+                  <button type="button" class="button" :disabled="!!s.busy" @click="s.preview = null">Cancel</button>
+                  <button type="button" class="btn btn-ok" :disabled="!!s.busy" @click="s.run('push')" x-text="s.busy === 'push' ? 'Pushing…' : 'Push this commit'"></button>
+                </span>
+              </div>
+            </template>
+          </footer>
+        </div>
+      </template>
+    </div>
+  </template></div>
+</body>
+<style>
+  .forge-host { display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+  .github-projects.forge {
+    --forge-add: #3fb950; --forge-del: #f85149; --forge-warn: #d29922;
+    --forge-A: #81b88b; --forge-M: #e2c08d; --forge-D: #ef7b6e; --forge-U: #73c991; --forge-C: #e4676b;
+    --forge-line: color-mix(in srgb, var(--color-text) 9%, transparent);
+    --forge-raised: color-mix(in srgb, var(--color-text) 4%, var(--color-background));
+    --forge-hover: color-mix(in srgb, var(--color-text) 7%, transparent);
+    --forge-muted: color-mix(in srgb, var(--color-text) 58%, transparent);
+    container-type: inline-size;
+    display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; height: 100%;
+    background: var(--color-background); color: var(--color-text); font-size: .8125rem; line-height: 1.4;
+  }
+  .light-mode .github-projects.forge {
+    --forge-add: #1a7f37; --forge-del: #cf222e; --forge-warn: #9a6700;
+    --forge-A: #587c0c; --forge-M: #895503; --forge-D: #ad0707; --forge-U: #007100; --forge-C: #ad0707;
+  }
+  .github-projects :is(h3, h4, p, ul, dl, dd) { margin: 0; padding: 0; }
+  .github-projects ul { list-style: none; }
+  .github-projects code { font-family: var(--font-family-code); font-size: .92em; }
+  .github-projects button { font: inherit; }
+  .github-projects .forge-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+  .github-projects .forge-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .github-projects .forge-strong { font-weight: 500; color: var(--color-text); text-decoration: none; }
+  .github-projects .forge-muted { color: var(--forge-muted); font-size: .9em; }
+  .github-projects .forge-note { display: flex; align-items: center; gap: .45rem; padding: .7rem .9rem; color: var(--forge-muted); }
+  .github-projects .forge-note x-icon { font-size: 1rem; }
+  .github-projects .forge-error { color: var(--color-error-text); }
+  .github-projects .forge-link { display: inline-flex; align-items: center; gap: .25rem; padding: 0; border: 0; background: none; color: var(--color-highlight); cursor: pointer; }
+  .github-projects .forge-link x-icon { font-size: 1rem; }
+  .github-projects .forge-icon-button { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--forge-muted); cursor: pointer; text-decoration: none; transition: background-color .1s, color .1s; }
+  .github-projects .forge-icon-button x-icon { font-size: 1.05rem; }
+  .github-projects .forge-icon-button:focus-visible { background: var(--forge-hover); color: var(--color-text); }
+  .github-projects .forge-icon-button:disabled { opacity: .35; cursor: default; }
+  .github-projects .forge-tag { flex: none; padding: .05rem .45rem; border: 1px solid var(--forge-line); border-radius: 999px; color: var(--forge-muted); font-size: .72rem; white-space: nowrap; }
+  .github-projects .forge-tag.accent { border-color: color-mix(in srgb, var(--color-highlight) 45%, transparent); color: var(--color-highlight); }
+  .github-projects .forge-tag.warn, .github-projects .warn { color: var(--forge-warn); }
+  .github-projects .forge-count { min-width: 1.1rem; padding: 0 .35rem; border-radius: 999px; background: var(--forge-hover); color: var(--forge-muted); font-size: .7rem; font-variant-numeric: tabular-nums; text-align: center; }
+  .github-projects .spin { animation: forge-spin 1s linear infinite; }
+  @keyframes forge-spin { to { transform: rotate(360deg); } }
+
+  .github-projects .forge-head { display: flex; align-items: center; gap: .5rem; padding: .55rem .6rem .45rem; }
+  .github-projects .forge-switch { position: relative; flex: 1 1 auto; min-width: 0; }
+  .github-projects .forge-repo { display: flex; align-items: center; gap: .6rem; max-width: 100%; padding: .3rem .5rem .3rem .4rem; border: 0; border-radius: 8px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+  .github-projects .forge-repo:focus-visible, .github-projects .forge-repo[aria-expanded="true"] { background: var(--forge-hover); }
+  .github-projects .forge-repo .forge-strong { font-size: .95rem; font-weight: 600; }
+  .github-projects .forge-repo > x-icon { flex: none; font-size: 1rem; color: var(--forge-muted); }
+  .github-projects .forge-brand { flex: none; width: 22px; height: 22px; filter: var(--svg-filter); }
+  .github-projects .forge-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(24rem, calc(100cqw - 1.2rem)); max-height: 60vh; overflow: auto; padding: 4px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-panel); box-shadow: 0 16px 40px -12px #0009; }
+  .github-projects .forge-menu button { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .45rem .55rem; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+  .github-projects .forge-menu button[aria-selected="true"] { background: color-mix(in srgb, var(--color-highlight) 14%, transparent); }
+  .github-projects .forge-menu button:focus-visible { background: var(--forge-hover); }
+  .github-projects .forge-menu code { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; color: var(--forge-muted); }
+  .github-projects .forge-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--forge-muted); }
+  .github-projects .forge-tools { display: flex; flex: none; gap: 2px; }
+
+  .github-projects .forge-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; flex: 1 1 auto; padding: 2rem 1.5rem; color: var(--forge-muted); text-align: center; }
+  .github-projects .forge-empty > x-icon { font-size: 2rem; opacity: .6; }
+  .github-projects .forge-empty h3 { color: var(--color-text); font-size: .95rem; font-weight: 600; }
+  .github-projects .forge-empty p { max-width: 34rem; }
+  .github-projects .forge-connect { display: flex; flex-wrap: wrap; gap: .5rem; width: min(100%, 30rem); margin-top: .4rem; }
+  .github-projects .forge-connect input { flex: 1 1 14rem; min-width: 0; padding: .5rem .7rem; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-input); color: var(--color-text); font: inherit; font-family: var(--font-family-code); font-size: .8rem; }
+
+  .github-projects .forge-main { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  .github-projects .forge-ref { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .5rem; padding: 0 1rem .55rem; color: var(--forge-muted); }
+  .github-projects .forge-ref > x-icon { font-size: 1rem; }
+  .github-projects .forge-branch { color: var(--color-text); font-family: var(--font-family-code); font-size: .8rem; font-weight: 500; }
+  .github-projects .forge-sync { display: inline-flex; align-items: center; gap: .4rem; font-variant-numeric: tabular-nums; }
+  .github-projects .forge-sync > span { display: inline-flex; align-items: center; gap: .1rem; }
+  .github-projects .forge-sync x-icon { font-size: .85rem; }
+  .github-projects .forge-sync code { opacity: .8; }
+  .github-projects .forge-sha { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; padding: .1rem .35rem; border: 0; border-radius: 4px; background: none; color: var(--forge-muted); cursor: pointer; }
+  .github-projects .forge-sha x-icon { font-size: .8rem; opacity: 0; }
+  .github-projects .forge-sha:focus-visible { background: var(--forge-hover); }
+
+  .github-projects .forge-pr { display: flex; align-items: center; gap: .65rem; margin: 0 .75rem .6rem; padding: .55rem .7rem; border: 1px solid var(--forge-line); border-radius: 10px; background: var(--forge-raised); color: var(--color-text); text-decoration: none; }
+  .github-projects .forge-pr > x-icon, .github-projects .forge-pulls li > x-icon { flex: none; font-size: 1.1rem; }
+  .github-projects x-icon.open { color: var(--forge-add); }
+  .github-projects x-icon.draft { color: var(--forge-muted); }
+  .github-projects .forge-flow { display: flex; align-items: center; gap: .3rem; color: var(--forge-muted); }
+  .github-projects .forge-flow x-icon { font-size: .95rem; }
+  .github-projects .forge-status { display: flex; align-items: center; flex-wrap: wrap; gap: .15rem .7rem; }
+  .github-projects :is(.forge-checks, .forge-review) { display: inline-flex; align-items: center; gap: .25rem; color: var(--forge-muted); font-size: .72rem; white-space: nowrap; }
+  .github-projects .forge-checks { font-variant-numeric: tabular-nums; }
+  .github-projects .forge-checks x-icon { font-size: .9rem; }
+  .github-projects .forge-review::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .github-projects [data-tone="pass"] { color: var(--forge-add); }
+  .github-projects [data-tone="fail"] { color: var(--forge-del); }
+  .github-projects [data-tone="wait"] { color: var(--forge-warn); }
+  .github-projects [data-tone="accent"] { color: var(--color-highlight); }
+
+  .github-projects .forge-tabs { display: flex; gap: .15rem; padding: 0 .75rem; border-bottom: 1px solid var(--forge-line); overflow-x: auto; scrollbar-width: none; }
+  .github-projects .forge-tabs button { position: relative; display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .55rem .6rem; border: 0; background: none; color: var(--forge-muted); white-space: nowrap; cursor: pointer; }
+  .github-projects .forge-tabs button[aria-selected="true"] { color: var(--color-text); font-weight: 500; }
+  .github-projects .forge-tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: .4rem; right: .4rem; bottom: -1px; height: 2px; border-radius: 2px; background: var(--color-highlight); }
+  .github-projects .forge-tabs button:focus-visible { color: var(--color-text); outline: 2px solid var(--color-highlight); outline-offset: -4px; border-radius: 6px; }
+
+  .github-projects .forge-body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .github-projects .forge-list { min-width: 0; min-height: 0; overflow: auto; padding: .35rem 0 1rem; }
+  .github-projects.has-diff .forge-list { display: none; }
+  .github-projects .forge-wide { display: none; }
+  @container (min-width: 860px) {
+    .github-projects.has-diff .forge-body { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); }
+    .github-projects.has-diff .forge-list { display: block; border-right: 1px solid var(--forge-line); }
+    .github-projects .forge-narrow { display: none; }
+    .github-projects .forge-wide { display: inline-grid; }
+  }
+
+  .github-projects .forge-sum { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem 1rem .4rem; color: var(--forge-muted); font-size: .75rem; }
+  .github-projects .forge-stat { display: inline-flex; flex: none; gap: .4rem; color: var(--forge-muted); font-family: var(--font-family-code); font-size: .72rem; font-variant-numeric: tabular-nums; }
+  .github-projects .forge-stat .pl { color: var(--forge-add); }
+  .github-projects .forge-stat .mi { color: var(--forge-del); }
+  .github-projects .forge-files { padding: 0 .4rem; }
+  .github-projects .forge-file { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 30px; padding: .25rem .6rem; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+  .github-projects .forge-file:focus-visible { background: var(--forge-hover); outline: none; }
+  .github-projects .forge-file.active { background: color-mix(in srgb, var(--color-highlight) 16%, transparent); }
+  .github-projects .forge-state { flex: none; width: 1.1rem; color: var(--forge-M); font-family: var(--font-family-code); font-size: .72rem; font-weight: 600; text-align: center; }
+  .github-projects .forge-state[data-state="A"] { color: var(--forge-A); }
+  .github-projects .forge-state[data-state="D"] { color: var(--forge-D); }
+  .github-projects .forge-state[data-state="U"] { color: var(--forge-U); }
+  .github-projects .forge-state[data-state="!"] { color: var(--forge-C); }
+  .github-projects .forge-path { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .github-projects .forge-dir { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; color: var(--forge-muted); }
+  .github-projects .forge-dir:empty { display: none; }
+  .github-projects .forge-name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .github-projects .forge-staged { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--color-highlight); }
+
+  .github-projects .forge-ask { display: flex; flex-wrap: wrap; gap: .4rem; padding: .8rem 1rem 0; }
+  .github-projects .forge-ask button { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .65rem; border: 1px solid var(--forge-line); border-radius: 999px; background: transparent; color: var(--forge-muted); font-size: .75rem; cursor: pointer; transition: color .1s, border-color .1s; }
+  .github-projects .forge-ask button:focus-visible { color: var(--color-text); border-color: var(--color-highlight); outline: none; }
+  .github-projects .forge-ask x-icon { font-size: .95rem; }
+
+  .github-projects .forge-base { display: flex; align-items: center; gap: .5rem; padding: .35rem 1rem .5rem; color: var(--forge-muted); }
+  .github-projects :is(.forge-base select, .forge-control) { min-width: 0; max-width: 16rem; padding: .3rem .5rem; border: 1px solid var(--forge-line); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; font-family: var(--font-family-code); font-size: .75rem; }
+  .github-projects .forge-group { margin: 0 0 .5rem; }
+  .github-projects .forge-group summary { display: flex; align-items: center; gap: .4rem; padding: .35rem 1rem; color: var(--forge-muted); font-size: .75rem; list-style: none; cursor: pointer; }
+  .github-projects .forge-group summary::-webkit-details-marker { display: none; }
+  .github-projects .forge-group summary x-icon { font-size: 1rem; transition: transform .1s; }
+  .github-projects .forge-group[open] summary x-icon { transform: rotate(90deg); }
+  .github-projects .forge-group summary .forge-stat { margin-left: auto; }
+  .github-projects .forge-commits { position: relative; padding: 0 .4rem; }
+  .github-projects .forge-commit { display: flex; align-items: center; gap: .7rem; width: 100%; padding: .4rem .6rem; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+  .github-projects .forge-commit:focus-visible { background: var(--forge-hover); outline: none; }
+  .github-projects .forge-commits li.open > .forge-commit { background: var(--forge-raised); }
+  .github-projects .forge-node { flex: none; width: 9px; height: 9px; border: 2px solid var(--forge-muted); border-radius: 50%; }
+  .github-projects .forge-commit .forge-muted code { color: var(--color-text); opacity: .7; }
+  .github-projects .forge-files.nested { margin: .15rem 0 .4rem 1.1rem; padding: 0 0 0 .4rem; border-left: 1px solid var(--forge-line); }
+
+  .github-projects .forge-who { display: flex; align-items: center; gap: .6rem; margin: .35rem .75rem .5rem; padding: .5rem .6rem; border: 1px solid var(--forge-line); border-radius: 10px; background: var(--forge-raised); }
+  .github-projects .forge-who .btn, .github-projects .forge-who .button { flex: none; min-height: 28px; padding: .2rem .8rem; }
+  .github-projects .forge-who .forge-control { flex: 0 1 auto; max-width: 8rem; }
+  .github-projects .forge-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--color-highlight) 22%, transparent); color: var(--color-text); font-weight: 600; text-transform: uppercase; }
+  .github-projects .forge-avatar x-icon { font-size: 1rem; }
+  .github-projects .forge-device { display: flex; flex-direction: column; align-items: center; gap: .7rem; margin: 0 .75rem .75rem; padding: 1.1rem 1rem 1rem; border: 1px solid color-mix(in srgb, var(--color-highlight) 35%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--color-highlight) 6%, var(--color-background)); text-align: center; }
+  .github-projects .forge-device-code { display: inline-flex; align-items: center; gap: .6rem; padding: .35rem .5rem .35rem .9rem; border: 1px solid var(--forge-line); border-radius: 8px; background: var(--color-background); color: var(--color-text); cursor: pointer; }
+  .github-projects .forge-device-code code { font-size: 1.45rem; font-weight: 600; letter-spacing: .12em; }
+  .github-projects .forge-device-code x-icon { font-size: 1rem; color: var(--forge-muted); }
+  .github-projects .forge-device .btn { display: inline-flex; align-items: center; gap: .35rem; text-decoration: none; }
+  .github-projects .forge-device .btn x-icon { font-size: 1rem; }
+  .github-projects .forge-device p { display: flex; align-items: center; gap: .4rem; font-size: .75rem; }
+  .github-projects .forge-device .forge-actions { justify-content: center; flex-wrap: wrap; }
+  .github-projects .forge-pulls { padding: 0 .4rem; }
+  .github-projects .forge-pulls li { display: flex; align-items: center; gap: .65rem; padding: .5rem .6rem; border-radius: 6px; }
+  .github-projects .forge-pulls li.current { background: color-mix(in srgb, var(--color-highlight) 9%, transparent); }
+  .github-projects .forge-new-pull .button { display: inline-flex; align-items: center; gap: .3rem; flex: none; }
+  .github-projects .forge-new-pull x-icon { font-size: 1rem; }
+  .github-projects .forge-trees { padding: .3rem .4rem; }
+  .github-projects .forge-trees li { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; border-radius: 6px; }
+  .github-projects .forge-trees li > x-icon { flex: none; font-size: 1rem; color: var(--forge-muted); }
+  .github-projects .forge-trees li.current { background: var(--forge-raised); }
+
+  .github-projects .forge-diff { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .github-projects .forge-diff-head { display: flex; align-items: center; gap: .55rem; min-height: 40px; padding: .3rem .5rem .3rem .75rem; border-bottom: 1px solid var(--forge-line); }
+  .github-projects .forge-diff-head .forge-narrow { margin-left: -.35rem; }
+  .github-projects .forge-diff-head .forge-path { font-weight: 500; }
+  .github-projects .forge-diff-tools { display: flex; align-items: center; flex: none; gap: 1px; margin-left: auto; }
+  .github-projects .forge-diff-tools .forge-muted { margin-right: .35rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .github-projects .forge-code { flex: 1 1 auto; min-height: 0; overflow: auto; font-family: var(--font-family-code); font-size: .75rem; line-height: 1.55; tab-size: 4; }
+  .github-projects .forge-code:focus-visible { outline: 2px solid var(--color-highlight); outline-offset: -2px; }
+  .github-projects .forge-code .forge-note { font-family: var(--font-family-main); font-size: .8125rem; }
+  .github-projects .forge-lines { display: inline-block; min-width: 100%; padding-bottom: .5rem; }
+  .github-projects .forge-line { display: flex; min-width: 100%; }
+  .github-projects .forge-line .gutter { position: sticky; left: 0; z-index: 1; display: flex; flex: none; background: var(--color-background); color: color-mix(in srgb, var(--color-text) 38%, transparent); user-select: none; }
+  .github-projects .forge-line .gutter span { width: 4.2ch; padding-right: .7ch; text-align: right; }
+  .github-projects .forge-line .code { flex: 1 0 auto; padding: 0 1.5ch 0 2.2ch; white-space: pre; position: relative; }
+  .github-projects .forge-line .code::before { position: absolute; left: .6ch; color: var(--forge-muted); }
+  .github-projects .forge-line.add { background: color-mix(in srgb, var(--forge-add) 13%, transparent); }
+  .github-projects .forge-line.del { background: color-mix(in srgb, var(--forge-del) 13%, transparent); }
+  .github-projects .forge-line.add .gutter { background: color-mix(in srgb, var(--forge-add) 19%, var(--color-background)); color: color-mix(in srgb, var(--forge-add) 80%, var(--color-text)); }
+  .github-projects .forge-line.del .gutter { background: color-mix(in srgb, var(--forge-del) 19%, var(--color-background)); color: color-mix(in srgb, var(--forge-del) 80%, var(--color-text)); }
+  .github-projects .forge-line.add .code::before { content: "+"; color: var(--forge-add); }
+  .github-projects .forge-line.del .code::before { content: "−"; color: var(--forge-del); }
+  .github-projects .forge-line mark { border-radius: 2px; color: inherit; }
+  .github-projects .forge-line.add mark { background: color-mix(in srgb, var(--forge-add) 34%, transparent); }
+  .github-projects .forge-line.del mark { background: color-mix(in srgb, var(--forge-del) 34%, transparent); }
+  .github-projects .forge-line.hunk { margin: .35rem 0 .15rem; background: color-mix(in srgb, var(--color-highlight) 8%, transparent); color: var(--forge-muted); }
+  .github-projects .forge-line.hunk:first-child { margin-top: 0; }
+  .github-projects .forge-line.hunk .gutter { background: color-mix(in srgb, var(--color-highlight) 8%, var(--color-background)); }
+  .github-projects .forge-line.note { color: var(--forge-muted); font-style: italic; }
+  .github-projects .forge-more { display: block; margin: .5rem auto 1rem; padding: .35rem .9rem; border: 1px solid var(--forge-line); border-radius: 999px; background: transparent; color: var(--color-text); font-family: var(--font-family-main); cursor: pointer; }
+
+  .github-projects .forge-push { flex: none; border-top: 1px solid var(--forge-line); background: var(--forge-raised); }
+  .github-projects .forge-push-bar { display: flex; align-items: center; gap: .65rem; padding: .55rem .75rem; }
+  .github-projects .forge-push-bar > x-icon { flex: none; font-size: 1.1rem; color: var(--forge-muted); }
+  .github-projects .forge-push .btn { flex: none; }
+  .github-projects .forge-sheet { display: flex; flex-direction: column; gap: .7rem; padding: .85rem 1rem 1rem; outline: none; }
+  .github-projects .forge-sheet h4 { font-size: .9rem; font-weight: 600; }
+  .github-projects .forge-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem 1rem; }
+  .github-projects .forge-facts > div { display: contents; }
+  .github-projects .forge-facts dt { color: var(--forge-muted); }
+  .github-projects .forge-facts dd { overflow-wrap: anywhere; }
+  .github-projects .forge-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+
+  @media (hover: hover) {
+    .github-projects :is(.forge-icon-button, .forge-repo, .forge-file, .forge-commit, .forge-menu button):not(:disabled):hover { background: var(--forge-hover); color: var(--color-text); }
+    .github-projects .forge-file.active:hover { background: color-mix(in srgb, var(--color-highlight) 20%, transparent); }
+    .github-projects .forge-ask button:hover { color: var(--color-text); border-color: color-mix(in srgb, var(--color-text) 25%, transparent); }
+    .github-projects .forge-sha:hover { background: var(--forge-hover); }
+    .github-projects .forge-sha:hover x-icon { opacity: .7; }
+    .github-projects .forge-pr:hover { border-color: color-mix(in srgb, var(--color-text) 20%, transparent); }
+    .github-projects .forge-tabs button:hover { color: var(--color-text); }
+    .github-projects .forge-pulls a.forge-strong:hover { text-decoration: underline; }
+  }
+  @media (prefers-reduced-motion: reduce) { .github-projects .spin { animation: none; } }
+</style>
+</html>

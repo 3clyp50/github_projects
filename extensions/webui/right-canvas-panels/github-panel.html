@@ -1,0 +1,12 @@
+<div
+  class="right-canvas-surface-panel github-canvas-surface"
+  data-surface-id="github"
+  :class="{
+    'is-active': $store.rightCanvas?.isSurfaceVisible('github'),
+    'is-mounted': $store.rightCanvas?.isSurfaceRendered('github')
+  }"
+  :aria-hidden="(!$store.rightCanvas?.isSurfaceVisible('github')).toString()"
+>
+  <x-component path="/usr/plugins/github_projects/webui/repository.html" mode="canvas"></x-component>
+</div>
+<style>.right-canvas-surface-image[src^="/usr/plugins/github_projects/"] { filter: var(--svg-filter); border-radius: 0; }</style>

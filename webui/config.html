@@ -1,0 +1,201 @@
+<html>
+<head>
+  <title>GitHub Projects</title>
+  <script type="module" src="/usr/plugins/github_projects/webui/store.js"></script>
+</head>
+<body>
+  <div x-data class="github-projects">
+    <template x-if="config"><div>
+      <template x-if="$store.github_projects"><div x-create="$store.github_projects.checkAccess()" x-data="{
+        path: '/usr/plugins/github_projects/webui/callback.html',
+        get forge() { return this.$store.github_projects; },
+        get access() { return this.forge.setup; },
+        get host() { return this.access?.instances?.[0] || {}; },
+        get builtin() { return this.host.device && !this.host.client_id; },
+        get callback() { return this.access?.callback || location.origin + this.path; },
+        get address() { return this.callback.slice(0, -this.path.length); },
+        state(ok) { return !this.access || this.access.error ? 'wait' : ok ? 'ok' : 'off'; },
+        source(value) { return value ? 'In ' + value : 'Not set'; },
+        signIn() {
+          return this.host.sign_in ? 'Ready, one click' : this.host.device ? 'Ready with a code' : 'Not set';
+        },
+        pill(text) { return !this.access ? 'Checking' : this.access.error ? 'Unknown' : text; },
+        tokenLink() {
+          const query = new URLSearchParams({ name: 'Agent Zero Projects', description: 'Pull requests for Agent Zero at ' + location.host, expires_in: '90', pull_requests: 'read', statuses: 'read' });
+          if (this.host.push) query.set('contents', 'write');
+          return 'https://github.com/settings/personal-access-tokens/new?' + query;
+        },
+        appLink() {
+          const query = new URLSearchParams({ name: ('A0 Projects ' + location.hostname.replace(/[^a-z0-9-]+/gi, '-')).slice(0, 34), url: this.address, public: 'false', webhook_active: 'false', pull_requests: 'read', checks: 'read', statuses: 'read' });
+          query.append('callback_urls[]', this.callback);
+          if (this.host.push) query.set('contents', 'write');
+          return 'https://github.com/settings/apps/new?' + query;
+        }
+      }">
+        <div class="section-title">Account access</div>
+        <div class="section-description forge-intro"><x-icon name="verified_user"></x-icon><span>Pull requests and publishing need GitHub access: sign-in, a shared token or both. Values saved in A0 Secrets apply at once. Server environment values take precedence and apply after a restart.</span></div>
+        <p class="forge-error" role="alert" x-show="access?.error" x-text="'Could not check this server: ' + access?.error"></p>
+
+        <div class="forge-methods">
+          <section class="forge-method">
+            <header>
+              <x-icon name="login"></x-icon><h3>GitHub sign-in</h3>
+              <span class="forge-pill" :data-state="state(host.sign_in || host.device)" x-text="pill(signIn())"></span>
+            </header>
+            <p x-show="builtin">Each person signs in with their own GitHub account from the GitHub panel, using a one-time code. Nothing to set up. A sign-in lasts until they disconnect or the server restarts.</p>
+            <p x-show="!builtin">Each person signs in from the GitHub panel with a one-time code. Without the client secret, a sign-in ends when GitHub expires its token. Otherwise it stays until they disconnect or the server restarts.</p>
+            <details :open="!builtin">
+              <summary x-text="builtin ? 'Use your own app, optional' : 'Setup steps'"></summary>
+              <p x-show="builtin">For organizations that restrict third-party apps or want narrower permissions.</p>
+              <ol class="forge-steps">
+                <li>
+                  <div>
+                    <p>Register a GitHub App. The link fills in its permissions. Then tick <b>Enable Device Flow</b> in its settings. An existing app also needs <b>Checks: Read</b> and <b>Commit statuses: Read</b> for pull request checks.</p>
+                    <a class="btn btn-ok" :href="appLink()" target="_blank" rel="noopener noreferrer">Register app <x-icon name="open_in_new"></x-icon></a>
+                  </div>
+                </li>
+                <li :class="host.client_id && 'done'">
+                  <div>
+                    <p>Save its client ID in A0 Secrets.</p>
+                    <div class="forge-value" :class="host.client_id && 'found'">
+                      <code>GITHUB_PROJECTS_CLIENT_ID=</code>
+                      <x-icon class="forge-found" name="check" x-show="host.client_id" :title="source(host.client_id)"></x-icon>
+                      <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_ID=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_ID=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
+                    </div>
+                    <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
+                  </div>
+                </li>
+                <li><p>On the app's page, choose <b>Install App</b> and pick the repositories to review.</p></li>
+              </ol>
+            </details>
+            <details>
+              <summary>One-click sign-in, optional</summary>
+              <ol class="forge-steps">
+                <li :class="host.client_secret && 'done'">
+                  <div>
+                    <p>Skip the code: generate a client secret for the app, add this callback URL to it, and save the secret in A0 Secrets.</p>
+                    <div class="forge-value"><code x-text="callback"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy callback URL" @click="forge.copy(callback, 'Callback URL copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <div class="forge-value" :class="host.client_secret && 'found'">
+                      <code>GITHUB_PROJECTS_CLIENT_SECRET=</code>
+                      <x-icon class="forge-found" name="check" x-show="host.client_secret" :title="source(host.client_secret)"></x-icon>
+                      <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_SECRET=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_SECRET=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
+                    </div>
+                  </div>
+                </li>
+                <li :class="access?.callback && 'done'">
+                  <div>
+                    <p>Set the public Agent Zero URL in the server environment, then restart.</p>
+                    <div class="forge-value"><code x-text="'A0_PROJECTS_PUBLIC_URL=' + address"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy A0_PROJECTS_PUBLIC_URL" @click="forge.copy('A0_PROJECTS_PUBLIC_URL=' + address, 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <p class="forge-note" x-show="access?.callback && !callback.startsWith(location.origin + '/')">GitHub returns to <span x-text="address"></span>. Sign in from that address.</p>
+                  </div>
+                </li>
+              </ol>
+            </details>
+            <label class="forge-limit">
+              <span>Sign people out after</span>
+              <input type="number" min="0" step="1" inputmode="numeric" placeholder="never" aria-label="Sign people out after this many hours. Leave empty to stay linked."
+                :value="config.session_hours || ''" @input="config.session_hours = Math.max(0, parseInt($event.target.value, 10) || 0)">
+              <span>hours</span>
+            </label>
+          </section>
+
+          <section class="forge-method">
+            <header>
+              <x-icon name="key"></x-icon><h3>Access token</h3>
+              <span class="forge-pill" :data-state="state(host.token)" x-text="pill(source(host.token))"></span>
+            </header>
+            <p>Everyone who can use this Agent Zero shares it, without signing in. It shows commit statuses but not GitHub Actions check runs, which need sign-in.</p>
+            <details open>
+              <summary>Setup steps</summary>
+              <ol class="forge-steps">
+                <li>
+                  <div>
+                    <p>Create a fine-grained token for the repositories you choose, with <b>Pull requests: Read</b> and <b>Commit statuses: Read</b><span x-show="host.push"> and <b>Contents: Read and write</b></span>.</p>
+                    <a class="btn btn-ok" :href="tokenLink()" target="_blank" rel="noopener noreferrer">Create token <x-icon name="open_in_new"></x-icon></a>
+                  </div>
+                </li>
+                <li :class="host.token && 'done'">
+                  <div>
+                    <p>Save it in A0 Secrets.</p>
+                    <div class="forge-value"><code>GITHUB_PROJECTS_TOKEN=</code><button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_TOKEN=" @click="forge.copy('GITHUB_PROJECTS_TOKEN=', 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+                    <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
+                  </div>
+                </li>
+              </ol>
+            </details>
+          </section>
+
+          <section class="forge-method forge-wide">
+            <header>
+              <x-icon name="upload"></x-icon><h3>Publishing</h3>
+              <span class="forge-pill" :data-state="state(host.push)" x-text="pill(host.push ? 'Allowed' : 'Off')"></span>
+            </header>
+            <p>Pushes the current branch from the repository view after a preview. Only the server environment can turn it on. A token or your own app also needs <b>Contents: Read and write</b>, and the remote a single HTTPS push URL on github.com. <a href="https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app" target="_blank" rel="noopener noreferrer">GitHub App permissions</a></p>
+            <div class="forge-value" :class="host.push && 'found'"><code>GITHUB_PROJECTS_ALLOW_PUSH=true</code><button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_ALLOW_PUSH=true" @click="forge.copy('GITHUB_PROJECTS_ALLOW_PUSH=true', 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+          </section>
+        </div>
+      </div></template>
+
+      <div class="section-title">Show in Agent Zero</div>
+      <div class="section-description">GitHub appears in projects whose repository has a github.com remote. Its panel also has a canvas tab, which Customize in the canvas can hide.</div>
+      <template x-for="field in [
+        { key: 'selector', label: 'Worktree selector', description: 'Above the composer, beside the model preset. Lists worktrees and their chats.' },
+        { key: 'action_bar', label: 'Repository button', description: 'Below the composer. Opens the GitHub panel in the canvas.' },
+        { key: 'project_action', label: 'Edit project button', description: 'In Git Repository while editing a project. Opens the same panel.' },
+        { key: 'sidebar', label: 'Branch beneath chats', description: 'For chats whose project is a linked worktree.' }
+      ]" :key="field.key">
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title" x-text="field.label"></div>
+            <div class="field-description" x-text="field.description"></div>
+          </div>
+          <div class="field-control">
+            <label class="toggle"><input type="checkbox" x-model="config[field.key]" :aria-label="field.label"><span class="toggler"></span></label>
+          </div>
+        </div>
+      </template>
+    </div></template>
+  </div>
+</body>
+<style>
+  .github-projects { --forge-add: #22c55e; }
+  .light-mode .github-projects { --forge-add: #15803d; }
+  .github-projects .section-title:not(:first-child) { margin-top: 2rem; }
+  .github-projects .forge-intro { display: flex; align-items: flex-start; gap: .55rem; margin-bottom: 1rem; }
+  .github-projects .forge-intro > x-icon { flex: none; margin-top: .1rem; font-size: 1.15rem; opacity: .75; }
+  .github-projects .forge-error { margin: -.4rem 0 1rem; font-size: .8rem; color: var(--color-error-text); }
+  .github-projects .forge-limit { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; padding-top: .75rem; border-top: 1px solid var(--color-border); font-size: .8rem; opacity: .85; }
+  .github-projects .forge-limit input { width: 4.5rem; padding: .25rem .45rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; }
+  .github-projects .forge-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; gap: .9rem; }
+  .github-projects .forge-method { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--color-text) 3%, var(--color-background)); }
+  .github-projects .forge-method p b { display: inline-block; margin: .1rem 0; padding: 0 .4rem; border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent); border-radius: 4px; font: 500 .74rem/1.6 var(--font-family-code); white-space: nowrap; }
+  .github-projects .forge-wide { grid-column: 1 / -1; }
+  .github-projects .forge-method header { display: flex; align-items: center; gap: .55rem; }
+  .github-projects .forge-method header > x-icon { font-size: 1.15rem; opacity: .8; }
+  .github-projects .forge-method h3 { flex: 1; margin: 0; font-size: .95rem; font-weight: 600; }
+  .github-projects .forge-method p { margin: 0; font-size: .82rem; line-height: 1.5; opacity: .8; }
+  .github-projects .forge-method a:not(.btn) { color: inherit; }
+  .github-projects .forge-pill { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border: 1px solid var(--color-border); border-radius: 999px; font-size: .72rem; white-space: nowrap; }
+  .github-projects .forge-pill::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; opacity: .45; }
+  .github-projects .forge-pill[data-state="ok"] { color: var(--forge-add); border-color: color-mix(in srgb, var(--forge-add) 45%, transparent); }
+  .github-projects .forge-pill[data-state="ok"]::before { opacity: 1; }
+  .github-projects details summary { cursor: pointer; width: fit-content; font-size: .8rem; opacity: .7; }
+  .github-projects details[open] summary { margin-bottom: .2rem; }
+  .github-projects .forge-steps { display: grid; gap: .9rem; margin: .6rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .github-projects .forge-steps > li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: .65rem; counter-increment: step; }
+  .github-projects .forge-steps > li::before { content: counter(step); display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border: 1px solid var(--color-border); border-radius: 50%; font-size: .72rem; opacity: .85; }
+  .github-projects .forge-steps > li.done::before { content: "✓"; color: var(--forge-add); border-color: currentColor; }
+  .github-projects .forge-steps > li > div { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; min-width: 0; }
+  .github-projects .forge-steps > li p { padding-top: .1rem; }
+  .github-projects .forge-value { display: flex; align-items: center; gap: .35rem; align-self: stretch; min-width: 0; padding: .3rem .3rem .3rem .65rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); }
+  .github-projects .forge-value.found { border-color: color-mix(in srgb, var(--forge-add) 40%, var(--color-border)); }
+  .github-projects .forge-value code { flex: 1; min-width: 0; font: .76rem/1.5 var(--font-family-code); overflow-wrap: anywhere; }
+  .github-projects .forge-found { flex: none; color: var(--forge-add); font-size: 1rem; }
+  .github-projects .forge-icon { display: inline-grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; opacity: .7; cursor: pointer; }
+  .github-projects .forge-icon x-icon { font-size: 1.05rem; }
+  .github-projects .forge-icon:hover { opacity: 1; background: var(--color-background-hover); }
+  .github-projects .forge-note { font-size: .76rem; color: var(--color-warning-text); opacity: 1; }
+  .github-projects .forge-method :is(.btn, .button) { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .9rem; border-radius: 6px; font-size: .8rem; white-space: nowrap; text-decoration: none; }
+  .github-projects .forge-method :is(.btn, .button) x-icon { font-size: 1rem; }
+</style>
+</html>

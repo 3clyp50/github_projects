@@ -1,0 +1,59 @@
+<html><head><script type="module" src="/usr/plugins/github_projects/webui/store.js"></script></head><body>
+<div x-data><template x-if="$store.github_projects && $store.chats">
+  <div class="model-switcher-anchor github-projects" x-data="{open:false, info:null, failed:false, query:'', get matches(){return (this.info?.trees || []).filter(t=>(t.branch+' '+t.path).toLowerCase().includes(this.query.toLowerCase()))}, get name(){return $store.chats.selectedContext?.project?.name}, async load(){const name=this.name; this.info=null; this.failed=false; const data=await $store.github_projects.inspect(name); if(this.name===name){this.info=data; this.failed=!data}}, chatsFor(tree){return tree.project ? $store.chats.contexts.filter(c=>c.project?.name===tree.project && c.id!==$store.chats.selected) : []}}"
+       x-init="$watch('name',()=>{open=false;info=null})" x-effect="$store.github_projects.observe(name,'selector')" x-every-minute="$store.github_projects.observe(name,'selector')"
+       x-show="$store.github_projects.visible(name,'selector')" @click.outside="open=false"
+       @keydown.escape.stop="open=false; $refs.trigger.focus()" @focus.window="$store.github_projects.observe(name,'selector')">
+    <button class="btn-icon-action model-switcher-btn" type="button" x-ref="trigger" data-overflow-label="GitHub worktrees"
+            :aria-expanded="open" @click="open=!open; if(open){query=''; load(); $nextTick(()=>$refs.search.focus())}">
+      <img data-overflow-icon style="filter:var(--svg-filter)" src="/usr/plugins/github_projects/webui/brand.svg" width="15" height="15" alt="GitHub">
+      <span class="model-switcher-label" x-text="$store.github_projects.selectorLabel(name)"></span><x-icon style="font-size:.7rem" :name="open ? 'expand_less' : 'expand_more'"></x-icon>
+    </button>
+    <div class="model-switcher-dropdown forge-worktrees" x-show="open" style="display:none;bottom:100%;top:auto" data-overflow-panel>
+      <label class="forge-search"><x-icon name="search"></x-icon><input x-ref="search" x-model="query" placeholder="Find worktree" aria-label="Find worktree"></label>
+      <div class="model-switcher-item disabled" x-show="!info && !failed">Loading worktrees…</div>
+      <div class="model-switcher-item disabled" x-show="failed">Could not read this repository.</div>
+      <div class="model-switcher-item disabled" x-show="info && !matches.length">No matching worktrees.</div>
+      <template x-for="tree in matches" :key="tree.path">
+        <div class="forge-tree" :class="{ active: tree.current }">
+          <div class="forge-tree-head">
+            <x-icon name="fork_right"></x-icon>
+            <div class="forge-tree-text">
+              <div class="model-switcher-preset-name" x-text="tree.branch || ('Detached ' + tree.head)"></div>
+              <small x-text="[tree.folder, tree.current && 'This project', tree.locked && 'Locked', tree.missing && 'Missing'].filter(Boolean).join(' · ')"></small>
+            </div>
+            <button type="button" class="forge-copy" title="Copy path" aria-label="Copy path" @click="$store.github_projects.copy(tree.path)"><x-icon name="content_copy"></x-icon></button>
+          </div>
+          <template x-for="chat in chatsFor(tree)" :key="chat.id">
+            <button type="button" class="forge-chat" @click="open=false; $store.chats.selectChat(chat.id)" :title="'Open ' + $store.chats.displayName(chat)">
+              <x-icon name="chat_bubble"></x-icon><span x-text="$store.chats.displayName(chat)"></span><x-icon class="forge-go" name="arrow_forward"></x-icon>
+            </button>
+          </template>
+        </div>
+      </template>
+    </div>
+  </div>
+</template></div>
+</body><style>
+.github-projects .forge-worktrees { min-width: min(18rem, 85vw); max-width: 90vw; max-height: 45vh; overflow: auto; }
+.github-projects .forge-search { display: flex; align-items: center; gap: .4rem; margin: 0 0 4px; padding: 0 .55rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); }
+.github-projects .forge-search x-icon { font-size: .95rem; opacity: .55; }
+.github-projects .forge-search input { flex: 1; min-width: 0; padding: .45rem 0; border: 0; outline: 0; background: transparent; color: var(--color-text); font: inherit; font-size: .8rem; }
+.github-projects .forge-search:focus-within { border-color: var(--color-primary); }
+.github-projects .forge-tree { border-radius: 6px; }
+.github-projects .forge-tree.active { background: color-mix(in srgb, var(--color-highlight) 12%, transparent); }
+.github-projects .forge-tree-head { display: flex; align-items: center; gap: 7px; padding: 6px 4px 6px 10px; font-size: .8rem; }
+.github-projects .forge-tree-head > x-icon { flex: none; font-size: .95rem; opacity: .6; }
+.github-projects .forge-tree-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.github-projects .forge-tree-text small { display: block; font-size: .7rem; opacity: .65; }
+.github-projects .forge-copy { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--color-text); opacity: .45; cursor: pointer; }
+.github-projects .forge-tree:hover .forge-copy { opacity: .8; }
+.github-projects .forge-copy:hover, .github-projects .forge-copy:focus-visible { opacity: 1; background: color-mix(in srgb, var(--color-text) 8%, transparent); }
+.github-projects .forge-copy x-icon { font-size: .85rem; }
+.github-projects .forge-chat { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 10px 5px 31px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); font: inherit; font-size: .76rem; text-align: left; cursor: pointer; }
+.github-projects .forge-chat:hover, .github-projects .forge-chat:focus-visible { background: var(--color-background-hover); }
+.github-projects .forge-chat x-icon { flex: none; font-size: .85rem; opacity: .6; }
+.github-projects .forge-chat span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.github-projects .forge-chat .forge-go { opacity: 0; }
+.github-projects .forge-chat:hover .forge-go, .github-projects .forge-chat:focus-visible .forge-go { opacity: .6; }
+</style></html>
