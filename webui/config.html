@@ -33,72 +33,10 @@
         }
       }">
         <div class="section-title">Account access</div>
-        <div class="section-description forge-intro"><x-icon name="verified_user"></x-icon><span>Pull requests and publishing need GitHub access: sign-in, a shared token or both. Values saved in A0 Secrets apply at once. Server environment values take precedence and apply after a restart.</span></div>
+        <div class="section-description forge-intro"><x-icon name="verified_user"></x-icon><span>Pull requests and publishing need GitHub access: a shared token, sign-in or both. Values saved in A0 Secrets apply at once. Server environment values take precedence and apply after a restart.</span></div>
         <p class="forge-error" role="alert" x-show="access?.error" x-text="'Could not check this server: ' + access?.error"></p>
 
         <div class="forge-methods">
-          <section class="forge-method">
-            <header>
-              <x-icon name="login"></x-icon><h3>GitHub sign-in</h3>
-              <span class="forge-pill" :data-state="state(host.sign_in || host.device)" x-text="pill(signIn())"></span>
-            </header>
-            <p x-show="builtin">Each person signs in with their own GitHub account from the GitHub panel, using a one-time code. Nothing to set up. A sign-in lasts until they disconnect or the server restarts.</p>
-            <p x-show="!builtin">Each person signs in from the GitHub panel with a one-time code. Without the client secret, a sign-in ends when GitHub expires its token. Otherwise it stays until they disconnect or the server restarts.</p>
-            <details :open="!builtin">
-              <summary x-text="builtin ? 'Use your own app, optional' : 'Setup steps'"></summary>
-              <p x-show="builtin">For organizations that restrict third-party apps or want narrower permissions.</p>
-              <ol class="forge-steps">
-                <li>
-                  <div>
-                    <p>Register a GitHub App. The link fills in its permissions. Then tick <b>Enable Device Flow</b> in its settings. An existing app also needs <b>Checks: Read</b> and <b>Commit statuses: Read</b> for pull request checks.</p>
-                    <a class="btn btn-ok" :href="appLink()" target="_blank" rel="noopener noreferrer">Register app <x-icon name="open_in_new"></x-icon></a>
-                  </div>
-                </li>
-                <li :class="host.client_id && 'done'">
-                  <div>
-                    <p>Save its client ID in A0 Secrets.</p>
-                    <div class="forge-value" :class="host.client_id && 'found'">
-                      <code>GITHUB_PROJECTS_CLIENT_ID=</code>
-                      <x-icon class="forge-found" name="check" x-show="host.client_id" :title="source(host.client_id)"></x-icon>
-                      <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_ID=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_ID=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
-                    </div>
-                    <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
-                  </div>
-                </li>
-                <li><p>On the app's page, choose <b>Install App</b> and pick the repositories to review.</p></li>
-              </ol>
-            </details>
-            <details>
-              <summary>One-click sign-in, optional</summary>
-              <ol class="forge-steps">
-                <li :class="host.client_secret && 'done'">
-                  <div>
-                    <p>Skip the code: generate a client secret for the app, add this callback URL to it, and save the secret in A0 Secrets.</p>
-                    <div class="forge-value"><code x-text="callback"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy callback URL" @click="forge.copy(callback, 'Callback URL copied')"><x-icon name="content_copy"></x-icon></button></div>
-                    <div class="forge-value" :class="host.client_secret && 'found'">
-                      <code>GITHUB_PROJECTS_CLIENT_SECRET=</code>
-                      <x-icon class="forge-found" name="check" x-show="host.client_secret" :title="source(host.client_secret)"></x-icon>
-                      <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_SECRET=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_SECRET=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
-                    </div>
-                  </div>
-                </li>
-                <li :class="access?.callback && 'done'">
-                  <div>
-                    <p>Set the public Agent Zero URL in the server environment, then restart.</p>
-                    <div class="forge-value"><code x-text="'A0_PROJECTS_PUBLIC_URL=' + address"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy A0_PROJECTS_PUBLIC_URL" @click="forge.copy('A0_PROJECTS_PUBLIC_URL=' + address, 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
-                    <p class="forge-note" x-show="access?.callback && !callback.startsWith(location.origin + '/')">GitHub returns to <span x-text="address"></span>. Sign in from that address.</p>
-                  </div>
-                </li>
-              </ol>
-            </details>
-            <label class="forge-limit">
-              <span>Sign people out after</span>
-              <input type="number" min="0" step="1" inputmode="numeric" placeholder="never" aria-label="Sign people out after this many hours. Leave empty to stay linked."
-                :value="config.session_hours || ''" @input="config.session_hours = Math.max(0, parseInt($event.target.value, 10) || 0)">
-              <span>hours</span>
-            </label>
-          </section>
-
           <section class="forge-method">
             <header>
               <x-icon name="key"></x-icon><h3>Access token</h3>
@@ -110,7 +48,7 @@
               <ol class="forge-steps">
                 <li>
                   <div>
-                    <p>Create a fine-grained token for the repositories you choose, with <b>Pull requests: Read</b> and <b>Commit statuses: Read</b><span x-show="host.push"> and <b>Contents: Read and write</b></span>.</p>
+                    <p>Create a fine-grained token for the repositories you choose, or reuse one you have, with <b>Pull requests: Read</b> and <b>Commit statuses: Read</b><span x-show="host.push"> and <b>Contents: Read and write</b></span>.</p>
                     <a class="btn btn-ok" :href="tokenLink()" target="_blank" rel="noopener noreferrer">Create token <x-icon name="open_in_new"></x-icon></a>
                   </div>
                 </li>
@@ -125,7 +63,72 @@
             </details>
           </section>
 
-          <section class="forge-method forge-wide">
+          <details class="forge-method forge-fold">
+            <summary>
+              <x-icon name="login"></x-icon><h3>GitHub sign-in</h3>
+              <span class="forge-pill" :data-state="state(host.sign_in || host.device)" x-text="pill(signIn())"></span>
+              <x-icon class="forge-chevron" name="expand_more"></x-icon>
+            </summary>
+            <div class="forge-fold-body">
+              <p x-show="builtin">Each person signs in with their own GitHub account from the GitHub panel, using a one-time code. Nothing to set up. A sign-in lasts until they disconnect or the server restarts.</p>
+              <p x-show="!builtin">Each person signs in from the GitHub panel with a one-time code. Without the client secret, a sign-in ends when GitHub expires its token. Otherwise it stays until they disconnect or the server restarts.</p>
+              <details :open="!builtin">
+                <summary x-text="builtin ? 'Use your own app, optional' : 'Setup steps'"></summary>
+                <p x-show="builtin">For organizations that restrict third-party apps or want narrower permissions.</p>
+                <ol class="forge-steps">
+                  <li>
+                    <div>
+                      <p>Register a GitHub App. The link fills in its permissions. Then tick <b>Enable Device Flow</b> in its settings. An existing app also needs <b>Checks: Read</b> and <b>Commit statuses: Read</b> for pull request checks.</p>
+                      <a class="btn btn-ok" :href="appLink()" target="_blank" rel="noopener noreferrer">Register app <x-icon name="open_in_new"></x-icon></a>
+                    </div>
+                  </li>
+                  <li :class="host.client_id && 'done'">
+                    <div>
+                      <p>Save its client ID in A0 Secrets.</p>
+                      <div class="forge-value" :class="host.client_id && 'found'">
+                        <code>GITHUB_PROJECTS_CLIENT_ID=</code>
+                        <x-icon class="forge-found" name="check" x-show="host.client_id" :title="source(host.client_id)"></x-icon>
+                        <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_ID=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_ID=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
+                      </div>
+                      <button type="button" class="button" @click="forge.openSecrets()"><x-icon name="lock"></x-icon> Open A0 Secrets</button>
+                    </div>
+                  </li>
+                  <li><p>On the app's page, choose <b>Install App</b> and pick the repositories to review.</p></li>
+                </ol>
+              </details>
+              <details>
+                <summary>One-click sign-in, optional</summary>
+                <ol class="forge-steps">
+                  <li :class="host.client_secret && 'done'">
+                    <div>
+                      <p>Skip the code: generate a client secret for the app, add this callback URL to it, and save the secret in A0 Secrets.</p>
+                      <div class="forge-value"><code x-text="callback"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy callback URL" @click="forge.copy(callback, 'Callback URL copied')"><x-icon name="content_copy"></x-icon></button></div>
+                      <div class="forge-value" :class="host.client_secret && 'found'">
+                        <code>GITHUB_PROJECTS_CLIENT_SECRET=</code>
+                        <x-icon class="forge-found" name="check" x-show="host.client_secret" :title="source(host.client_secret)"></x-icon>
+                        <button type="button" class="forge-icon" title="Copy" aria-label="Copy GITHUB_PROJECTS_CLIENT_SECRET=" @click="forge.copy('GITHUB_PROJECTS_CLIENT_SECRET=', 'Copied')"><x-icon name="content_copy"></x-icon></button>
+                      </div>
+                    </div>
+                  </li>
+                  <li :class="access?.callback && 'done'">
+                    <div>
+                      <p>Set the public Agent Zero URL in the server environment, then restart.</p>
+                      <div class="forge-value"><code x-text="'A0_PROJECTS_PUBLIC_URL=' + address"></code><button type="button" class="forge-icon" title="Copy" aria-label="Copy A0_PROJECTS_PUBLIC_URL" @click="forge.copy('A0_PROJECTS_PUBLIC_URL=' + address, 'Copied')"><x-icon name="content_copy"></x-icon></button></div>
+                      <p class="forge-note" x-show="access?.callback && !callback.startsWith(location.origin + '/')">GitHub returns to <span x-text="address"></span>. Sign in from that address.</p>
+                    </div>
+                  </li>
+                </ol>
+              </details>
+              <label class="forge-limit">
+                <span>Sign people out after</span>
+                <input type="number" min="0" step="1" inputmode="numeric" placeholder="never" aria-label="Sign people out after this many hours. Leave empty to stay linked."
+                  :value="config.session_hours || ''" @input="config.session_hours = Math.max(0, parseInt($event.target.value, 10) || 0)">
+                <span>hours</span>
+              </label>
+            </div>
+          </details>
+
+          <section class="forge-method">
             <header>
               <x-icon name="upload"></x-icon><h3>Publishing</h3>
               <span class="forge-pill" :data-state="state(host.push)" x-text="pill(host.push ? 'Allowed' : 'Off')"></span>
@@ -166,12 +169,17 @@
   .github-projects .forge-error { margin: -.4rem 0 1rem; font-size: .8rem; color: var(--color-error-text); }
   .github-projects .forge-limit { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; padding-top: .75rem; border-top: 1px solid var(--color-border); font-size: .8rem; opacity: .85; }
   .github-projects .forge-limit input { width: 4.5rem; padding: .25rem .45rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; }
-  .github-projects .forge-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; gap: .9rem; }
+  .github-projects .forge-methods { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
   .github-projects .forge-method { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--color-text) 3%, var(--color-background)); }
   .github-projects .forge-method p b { display: inline-block; margin: .1rem 0; padding: 0 .4rem; border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent); border-radius: 4px; font: 500 .74rem/1.6 var(--font-family-code); white-space: nowrap; }
-  .github-projects .forge-wide { grid-column: 1 / -1; }
-  .github-projects .forge-method header { display: flex; align-items: center; gap: .55rem; }
-  .github-projects .forge-method header > x-icon { font-size: 1.15rem; opacity: .8; }
+  .github-projects .forge-method > :is(header, summary) { display: flex; align-items: center; gap: .55rem; }
+  .github-projects .forge-method > :is(header, summary) > x-icon { font-size: 1.15rem; opacity: .8; }
+  .github-projects .forge-fold { display: block; }
+  .github-projects .forge-fold > summary { width: auto; font-size: inherit; opacity: 1; }
+  .github-projects .forge-fold[open] > summary { margin-bottom: .6rem; }
+  .github-projects .forge-chevron { transition: transform .15s; }
+  .github-projects .forge-fold[open] .forge-chevron { transform: rotate(180deg); }
+  .github-projects .forge-fold-body { display: flex; flex-direction: column; gap: .6rem; }
   .github-projects .forge-method h3 { flex: 1; margin: 0; font-size: .95rem; font-weight: 600; }
   .github-projects .forge-method p { margin: 0; font-size: .82rem; line-height: 1.5; opacity: .8; }
   .github-projects .forge-method a:not(.btn) { color: inherit; }
