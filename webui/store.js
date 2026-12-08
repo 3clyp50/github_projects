@@ -110,7 +110,6 @@ export const store = createStore(plugin, {
     const data = this.projects[name];
     if (!this.visibility[part] || !data) return false;
     if (part === "project_action") return true;
-    if (part === "sidebar") return data.linked && data.remotes.some(r => r.name === data.primary_remote);
     return data.remotes.length > 0;
   },
   branch(name) {

@@ -1,4 +1,0 @@
-<html><head><script type="module" src="/usr/plugins/github_projects/webui/store.js"></script></head><body>
-<div x-data><template x-if="$store.github_projects"><div x-data="{get name(){return context.project?.name}}" x-effect="$store.github_projects.observe(name,'sidebar')"
- x-every-minute="$store.github_projects.observe(name,'sidebar')" x-show="$store.github_projects.visible(name,'sidebar')"><small class="github-projects-branch" title="Worktree branch"><x-icon name="fork_right"></x-icon><span x-text="$store.github_projects.branch(name)"></span></small></div></template></div></body>
-<style>.github-projects-branch { display: flex; align-items: center; gap: .3em; opacity: .75; } .github-projects-branch x-icon { flex: none; font-size: 1.05em; opacity: .8; }</style></html>

@@ -102,7 +102,7 @@ def worktrees(root):
 
 def snapshot(root, match, *, detail=False):
     if not (root / ".git").exists():
-        return dict(repository=False, remotes=[], branch="", head="", linked=False)
+        return dict(repository=False, remotes=[], branch="", head="")
     if Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root:
         raise ValueError("This project is not the checkout root.")
     branch = git(root, "symbolic-ref", "--quiet", "--short", "HEAD", optional=True)
@@ -119,8 +119,7 @@ def snapshot(root, match, *, detail=False):
             fetch.update(name=alias, publishable=push_urls == [fetch["url"] + ".git"] or
                          push_urls == [fetch["url"]])
             remotes.append(fetch)
-    data = dict(repository=True, remotes=remotes, branch=branch, head=head,
-                linked=(root / ".git").is_file())
+    data = dict(repository=True, remotes=remotes, branch=branch, head=head)
     tracking = git(root, "config", "--get", "branch." + branch + ".remote", optional=True) if branch else ""
     data["primary_remote"] = tracking if tracking in aliases else ("origin" if "origin" in aliases else next(iter(aliases), ""))
     if detail:

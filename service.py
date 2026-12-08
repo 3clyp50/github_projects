@@ -74,7 +74,7 @@ def clear():
 def visibility():
     cfg = plugins.get_plugin_config(provider.PLUGIN) or {}
     return {key: bool(cfg.get(key, default)) for key, default in
-            [("selector", True), ("action_bar", True), ("project_action", True), ("sidebar", False)]}
+            [("selector", True), ("action_bar", True), ("project_action", True)]}
 
 
 def handle(data):
