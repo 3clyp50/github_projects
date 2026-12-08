@@ -1,7 +1,7 @@
 name: github_projects
 title: GitHub Projects
 description: See changes, diffs, commits, worktrees and pull requests of your GitHub projects right beside the chat.
-version: 0.1.0
+version: 0.2.0
 settings_sections: [external]
 per_project_config: false
 per_agent_config: false
