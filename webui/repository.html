@@ -152,7 +152,7 @@
                 <p class="forge-note" x-show="s.comparing"><x-icon class="spin" name="progress_activity"></x-icon>Reading history…</p>
                 <p class="forge-note" x-show="!s.details.head">No commits yet.</p>
                 <template x-if="compared.length">
-                  <details class="forge-group" open>
+                  <details class="forge-group">
                     <summary>
                       <x-icon name="chevron_right"></x-icon><span x-text="compared.length + (compared.length === 1 ? ' file' : ' files') + ' changed on this branch'"></span>
                       <span class="forge-stat"><span class="pl" x-text="'+' + s.totals(compared).added"></span><span class="mi" x-text="'−' + s.totals(compared).removed"></span></span>
@@ -500,7 +500,7 @@
   .github-projects .forge-base { display: flex; align-items: center; gap: .5rem; padding: .35rem 1rem .5rem; color: var(--forge-muted); }
   .github-projects :is(.forge-base select, .forge-control) { min-width: 0; max-width: 16rem; padding: .3rem .5rem; border: 1px solid var(--forge-line); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; font-family: var(--font-family-code); font-size: .75rem; }
   .github-projects .forge-group { margin: 0 0 .5rem; }
-  .github-projects .forge-group summary { display: flex; align-items: center; gap: .4rem; padding: .35rem 1rem; color: var(--forge-muted); font-size: .75rem; list-style: none; cursor: pointer; }
+  .github-projects .forge-group summary { display: flex; align-items: center; gap: .4rem; padding: .35rem 1rem; color: var(--forge-muted); list-style: none; cursor: pointer; }
   .github-projects .forge-group summary::-webkit-details-marker { display: none; }
   .github-projects .forge-group summary x-icon { font-size: 1rem; transition: transform .1s; }
   .github-projects .forge-group[open] summary x-icon { transform: rotate(90deg); }
